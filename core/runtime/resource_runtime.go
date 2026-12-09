@@ -10,12 +10,14 @@ import (
 
 	"github.com/horizon/orion/core/domain"
 	"github.com/horizon/orion/core/ports"
+	operationservice "github.com/horizon/orion/core/services/operation"
 )
 
 type ResourceRuntime struct {
 	mu              sync.RWMutex
 	running         map[string]*RunningResource
 	resourceRepo    ports.ResourceRepository
+	operations      *operationservice.OperationService
 	executor        ResourceOperator
 	pollingInterval time.Duration
 }
@@ -28,7 +30,6 @@ type RunningResource struct {
 }
 
 type ResourceOperator interface {
-	ExecuteResourceOperation(ctx context.Context, resourceID, operationName string, input json.RawMessage) (*domain.Operation, error)
 	InvokeResource(ctx context.Context, providerID, operation string, input json.RawMessage) (*InvokeResult, error)
 }
 
@@ -43,16 +44,21 @@ type InvokeResult struct {
 	ErrorMsg  string
 }
 
-func NewResourceRuntime(resourceRepo ports.ResourceRepository, executor ResourceOperator) *ResourceRuntime {
+func NewResourceRuntime(resourceRepo ports.ResourceRepository, executor ResourceOperator, operations *operationservice.OperationService) *ResourceRuntime {
 	return &ResourceRuntime{
 		running:         make(map[string]*RunningResource),
 		resourceRepo:    resourceRepo,
+		operations:      operations,
 		executor:        executor,
 		pollingInterval: 5 * time.Second,
 	}
 }
 
-func (r *ResourceRuntime) StartResource(ctx context.Context, resourceID, operation string, input json.RawMessage) error {
+// StartResource schedules an asynchronous resource operation. The optional
+// idempotencyKey is recorded on the operation so a retried request with the
+// same Idempotency-Key resolves to the same operation instead of creating a
+// second one.
+func (r *ResourceRuntime) StartResource(ctx context.Context, resourceID, operation string, input json.RawMessage, idempotencyKey string) error {
 	r.mu.Lock()
 	if _, exists := r.running[resourceID]; exists {
 		r.mu.Unlock()
@@ -67,12 +73,12 @@ func (r *ResourceRuntime) StartResource(ctx context.Context, resourceID, operati
 	}
 	r.mu.Unlock()
 
-	go r.runResourceOperation(ctx, resourceID, operation, input)
+	go r.runResourceOperation(ctx, resourceID, operation, input, idempotencyKey)
 
 	return nil
 }
 
-func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, operation string, input json.RawMessage) {
+func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, operation string, input json.RawMessage, idempotencyKey string) {
 	defer func() {
 		r.mu.Lock()
 		delete(r.running, resourceID)
@@ -85,10 +91,41 @@ func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, 
 		return
 	}
 
+	// Derive the operation key when the caller has none, so the record is
+	// deterministic and a repeated invocation of the same operation (for
+	// example a retried delete) resolves to the same operation instead of
+	// creating a second one.
+	if idempotencyKey == "" {
+		idempotencyKey = fmt.Sprintf("%s:%s", resourceID, operation)
+	}
+
+	// Record the operation so every resource lifecycle change is observable
+	// through the operation store (roadmap: persist PROVISIONING, create
+	// Operation, then invoke the plugin).
+	var op *domain.Operation
+	if r.operations != nil {
+		op, err = r.operations.CreateOperation(ctx, &operationservice.CreateOperationRequest{
+			IdempotencyKey: idempotencyKey,
+			TenantID:       res.TenantID,
+			ProjectID:      res.ProjectID,
+			ResourceID:     res.ID,
+			ProviderID:     res.ProviderID,
+			OperationName:  operation,
+			MaxAttempts:    1,
+		})
+		if err != nil {
+			log.Printf("Resource %s: failed to record operation: %v", resourceID, err)
+			op = nil
+		} else if started, startErr := r.operations.StartOperation(ctx, op.OperationID); startErr == nil {
+			op = started
+		}
+	}
+
 	res.State = domain.ResourceStateProvisioning
 	res.Generation++
 	if err := r.resourceRepo.Update(ctx, res); err != nil {
 		log.Printf("Failed to update resource state: %v", err)
+		r.failOperation(ctx, op, "INTERNAL_ERROR", "failed to persist provisioning state")
 		return
 	}
 
@@ -100,11 +137,13 @@ func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, 
 	}
 	if err != nil {
 		r.failResource(ctx, res, "INTERNAL_ERROR", err.Error())
+		r.failOperation(ctx, op, "INTERNAL_ERROR", err.Error())
 		return
 	}
 
 	if !result.Success {
 		r.failResource(ctx, res, result.ErrorCode, result.ErrorMsg)
+		r.failOperation(ctx, op, result.ErrorCode, result.ErrorMsg)
 		return
 	}
 
@@ -124,7 +163,25 @@ func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, 
 		log.Printf("Failed to update resource: %v", err)
 	}
 
+	if op != nil && r.operations != nil {
+		if _, err := r.operations.SucceedOperation(ctx, op.OperationID, result.Output); err != nil {
+			log.Printf("Failed to mark operation %s succeeded: %v", op.OperationID, err)
+		}
+	}
+
 	log.Printf("Resource %s operation %s completed successfully", resourceID, operation)
+}
+
+// failOperation marks the recorded operation as failed. OperationService
+// owns the attempt accounting; with MaxAttempts=1 the first failure is
+// terminal.
+func (r *ResourceRuntime) failOperation(ctx context.Context, op *domain.Operation, errorCode, errorMsg string) {
+	if op == nil || r.operations == nil {
+		return
+	}
+	if _, err := r.operations.FailOperation(ctx, op.OperationID, errorCode, errorMsg); err != nil {
+		log.Printf("Failed to mark operation %s failed: %v", op.OperationID, err)
+	}
 }
 
 func (r *ResourceRuntime) failResource(ctx context.Context, res *domain.Resource, errorCode, errorMsg string) {

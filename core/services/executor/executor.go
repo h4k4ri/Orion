@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,7 +17,6 @@ type PluginExecutor struct {
 	pluginRegistry   *registry.PluginRegistry
 	providerRegistry *provider.Registry
 	resourceRepo     ports.ResourceRepository
-	operationRepo    ports.OperationRepository
 	relationshipRepo ports.RelationshipRepository
 	sagaRepo         ports.SagaExecutionRepository
 }
@@ -27,7 +25,6 @@ func NewPluginExecutor(
 	pr *registry.PluginRegistry,
 	provReg *provider.Registry,
 	resourceRepo ports.ResourceRepository,
-	operationRepo ports.OperationRepository,
 	relationshipRepo ports.RelationshipRepository,
 	sagaRepo ports.SagaExecutionRepository,
 ) *PluginExecutor {
@@ -35,7 +32,6 @@ func NewPluginExecutor(
 		pluginRegistry:   pr,
 		providerRegistry: provReg,
 		resourceRepo:     resourceRepo,
-		operationRepo:    operationRepo,
 		relationshipRepo: relationshipRepo,
 		sagaRepo:         sagaRepo,
 	}
@@ -101,68 +97,24 @@ func (e *PluginExecutor) invokeResource(ctx context.Context, providerID, kind, v
 	}, nil
 }
 
-func (e *PluginExecutor) ExecuteResourceOperation(ctx context.Context, resourceID, operationName string, input json.RawMessage) (*domain.Operation, error) {
-	resource, err := e.resourceRepo.Get(ctx, resourceID)
-	if err != nil {
-		return nil, fmt.Errorf("resource not found: %w", err)
-	}
-
-	existing, err := e.operationRepo.GetByIdempotencyKey(ctx, fmt.Sprintf("%s:%s", resourceID, operationName))
-	if err == nil && existing != nil {
-		return existing, nil
-	}
-
-	op := &domain.Operation{
-		OperationID:     uuid.New().String(),
-		Resource:        resource.ID,
-		ResourceVersion: resource.Version,
-		ProviderID:      resource.ProviderID,
-		OperationName:   operationName,
-		State:           domain.OperationStatePending,
-		Attempt:         1,
-		MaxAttempts:     3,
-		CreatedAt:       time.Now(),
-	}
-
-	if err := e.operationRepo.Create(ctx, op); err != nil {
-		return nil, fmt.Errorf("failed to create operation: %w", err)
-	}
-
-	go e.runResourceOperation(context.Background(), op, input)
-
-	return op, nil
-}
-
-func (e *PluginExecutor) runResourceOperation(ctx context.Context, op *domain.Operation, input json.RawMessage) {
-	op.State = domain.OperationStateRunning
-	started := time.Now()
-	op.StartedAt = &started
-	e.operationRepo.Update(ctx, op)
-
-	result, err := e.InvokeResource(ctx, op.ProviderID, op.OperationName, input)
-	if err != nil {
-		op.State = domain.OperationStateFailed
-		op.ErrorCode = "INTERNAL_ERROR"
-		op.ErrorMessage = err.Error()
-	} else if !result.Success {
-		op.State = domain.OperationStateFailed
-		op.ErrorCode = result.ErrorCode
-		op.ErrorMessage = result.ErrorMsg
-	} else {
-		op.State = domain.OperationStateSucceeded
-	}
-
-	completed := time.Now()
-	op.CompletedAt = &completed
-	e.operationRepo.Update(ctx, op)
-
-	log.Printf("Operation %s completed with state %s", op.OperationID, op.State)
-}
+// ExecuteResourceOperation was removed: operation creation and idempotency
+// live in OperationService, and resource lifecycle execution lives in
+// ResourceRuntime, which records every operation through OperationService.
 
 func (e *PluginExecutor) AttachResources(ctx context.Context, relationshipID string) (*domain.RelationshipExecution, error) {
 	rel, err := e.relationshipRepo.Get(ctx, relationshipID)
 	if err != nil {
 		return nil, fmt.Errorf("relationship not found: %w", err)
+	}
+
+	if rel.State != domain.RelationshipStatePending && rel.State != domain.RelationshipStateError {
+		return nil, fmt.Errorf("relationship must be PENDING or ERROR to attach, got: %s", rel.State)
+	}
+
+	rel.State = domain.RelationshipStatePreparing
+	rel.Generation++
+	if err := e.relationshipRepo.Update(ctx, rel); err != nil {
+		return nil, fmt.Errorf("failed to update relationship state: %w", err)
 	}
 
 	execution := &domain.RelationshipExecution{
@@ -246,6 +198,111 @@ func (e *PluginExecutor) runAttachmentSaga(ctx context.Context, exec *domain.Rel
 	rel, _ := e.relationshipRepo.Get(ctx, exec.RelationshipID)
 	if rel != nil {
 		rel.State = domain.RelationshipStateActive
+		e.relationshipRepo.Update(ctx, rel)
+	}
+}
+
+// DetachResources runs the documented detach workflow: target.detach
+// (compensated by attach) followed by source.release (compensated by
+// prepare). It is the single saga implementation backing
+// RelationshipService.Detach.
+func (e *PluginExecutor) DetachResources(ctx context.Context, relationshipID string) (*domain.RelationshipExecution, error) {
+	rel, err := e.relationshipRepo.Get(ctx, relationshipID)
+	if err != nil {
+		return nil, fmt.Errorf("relationship not found: %w", err)
+	}
+
+	if rel.State != domain.RelationshipStateActive {
+		return nil, fmt.Errorf("relationship must be ACTIVE to detach, got: %s", rel.State)
+	}
+
+	rel.State = domain.RelationshipStateDetaching
+	rel.Generation++
+	if err := e.relationshipRepo.Update(ctx, rel); err != nil {
+		return nil, fmt.Errorf("failed to update relationship state: %w", err)
+	}
+
+	execution := &domain.RelationshipExecution{
+		ExecutionID:    uuid.New().String(),
+		RelationshipID: rel.ID,
+		Operation:      "detach",
+		State:          domain.RelationshipStatePending,
+		StartedAt:      time.Now(),
+	}
+
+	if err := e.sagaRepo.CreateExecution(ctx, execution); err != nil {
+		return nil, fmt.Errorf("failed to create execution: %w", err)
+	}
+
+	source, err := e.resourceRepo.Get(ctx, rel.SourceResourceID)
+	if err != nil {
+		return nil, fmt.Errorf("source resource not found: %w", err)
+	}
+	target, err := e.resourceRepo.Get(ctx, rel.TargetResourceID)
+	if err != nil {
+		return nil, fmt.Errorf("target resource not found: %w", err)
+	}
+
+	steps := []struct {
+		idx   int
+		role  string
+		op    string
+		input json.RawMessage
+	}{
+		{0, "target", "detach", toJSON(map[string]string{"resource_id": target.ExternalID})},
+		{1, "source", "release", toJSON(map[string]string{"resource_id": source.ExternalID})},
+	}
+
+	for _, s := range steps {
+		step := &domain.SagaStepExecution{
+			StepID:               uuid.New().String(),
+			ExecutionID:          execution.ExecutionID,
+			StepIndex:            s.idx,
+			Role:                 s.role,
+			Operation:            s.op,
+			Input:                s.input,
+			State:                domain.StepStatePending,
+			CompensationRequired: true,
+			CompensationInput:    s.input,
+		}
+		e.sagaRepo.CreateStep(ctx, step)
+	}
+
+	go e.runDetachmentSaga(context.Background(), execution, source, target)
+
+	return execution, nil
+}
+
+func (e *PluginExecutor) runDetachmentSaga(ctx context.Context, exec *domain.RelationshipExecution, source, target *domain.Resource) {
+	steps, _ := e.sagaRepo.ListStepsByExecution(ctx, exec.ExecutionID)
+
+	for _, step := range steps {
+		step.State = domain.StepStateRunning
+		started := time.Now()
+		step.StartedAt = &started
+		e.sagaRepo.UpdateStep(ctx, step)
+
+		result, err := e.InvokeRelationshipStep(ctx, step, source, target)
+		if err != nil || result == nil || !result.Success {
+			e.handleStepFailure(ctx, step, exec, result, err, source, target)
+			return
+		}
+
+		step.State = domain.StepStateSucceeded
+		step.Output = result.Output
+		completed := time.Now()
+		step.CompletedAt = &completed
+		e.sagaRepo.UpdateStep(ctx, step)
+	}
+
+	exec.State = domain.RelationshipStateDeleted
+	completed := time.Now()
+	exec.CompletedAt = &completed
+	e.sagaRepo.UpdateExecution(ctx, exec)
+
+	rel, _ := e.relationshipRepo.Get(ctx, exec.RelationshipID)
+	if rel != nil {
+		rel.State = domain.RelationshipStateDeleted
 		e.relationshipRepo.Update(ctx, rel)
 	}
 }

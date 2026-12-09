@@ -160,7 +160,7 @@ func (e *executorServer) Invoke(ctx context.Context, req *v1.InvokeRequest) (*v1
 		defer cancel()
 	}
 
-	if handler, err := e.plugin.GetResourceHandler(req.Resource); err == nil {
+	if handler, err := e.plugin.GetResourceHandler(req.Resource, req.ResourceVersion); err == nil {
 		if operation, ok := handler.Ops[req.Operation]; ok {
 			request := &ResourceRequest{RequestID: req.RequestId, ProviderID: req.ProviderId, Operation: req.Operation, Payload: payload}
 			var resp *ResourceResponse
@@ -174,22 +174,40 @@ func (e *executorServer) Invoke(ctx context.Context, req *v1.InvokeRequest) (*v1
 	}
 
 	role, operationName := splitRelationshipOperation(req.Operation)
-	if handler, err := e.plugin.GetRelationshipHandler(req.Resource); err == nil && role != "" {
-		if handler.Role != role {
+	if role != "" {
+		if handler, err := e.plugin.GetRelationshipHandler(req.Resource, req.ResourceVersion, role); err == nil {
+			if operation, ok := handler.Ops[operationName]; ok {
+				request := &RelationshipRequest{
+					RequestID: req.RequestId, ProviderID: req.ProviderId, Operation: operationName,
+					SourceResourceID: req.Metadata["source_resource_id"], TargetResourceID: req.Metadata["target_resource_id"], Payload: payload,
+				}
+				var resp *RelationshipResponse
+				callErr := e.callWithRetry(ctx, func() error {
+					var err error
+					resp, err = operation(ctx, request)
+					return err
+				})
+				return relationshipResponse(req.RequestId, resp, callErr), nil
+			}
+		} else if e.plugin.HasRelationship(req.Resource, req.ResourceVersion) {
 			return &v1.InvokeResponse{RequestId: req.RequestId, Error: protocolError("ROLE_MISMATCH", "relationship role is not implemented by this plugin")}, nil
 		}
-		if operation, ok := handler.Ops[operationName]; ok {
-			request := &RelationshipRequest{
-				RequestID: req.RequestId, ProviderID: req.ProviderId, Operation: operationName,
-				SourceResourceID: req.Metadata["source_resource_id"], TargetResourceID: req.Metadata["target_resource_id"], Payload: payload,
+	}
+
+	if handler, err := e.plugin.GetServiceHandler(req.Resource, req.ResourceVersion); err == nil {
+		if method, ok := handler.Ops[req.Operation]; ok {
+			request := &ServiceRequest{
+				RequestID: req.RequestId, ProviderID: req.ProviderId,
+				Service: handler.Kind, Version: handler.Version, Method: req.Operation,
+				Payload: payload, Metadata: req.Metadata,
 			}
-			var resp *RelationshipResponse
+			var resp *ServiceResponse
 			callErr := e.callWithRetry(ctx, func() error {
 				var err error
-				resp, err = operation(ctx, request)
+				resp, err = method(ctx, request)
 				return err
 			})
-			return relationshipResponse(req.RequestId, resp, callErr), nil
+			return serviceResponse(req.RequestId, resp, callErr), nil
 		}
 	}
 
@@ -300,6 +318,16 @@ func resourceResponse(requestID string, resp *ResourceResponse, callErr error) *
 }
 
 func relationshipResponse(requestID string, resp *RelationshipResponse, callErr error) *v1.InvokeResponse {
+	if callErr != nil {
+		return &v1.InvokeResponse{RequestId: requestID, Error: protocolError("INTERNAL", callErr.Error())}
+	}
+	if resp == nil {
+		return &v1.InvokeResponse{RequestId: requestID, Error: protocolError("INVALID_RESPONSE", "handler returned nil response")}
+	}
+	return &v1.InvokeResponse{RequestId: requestID, Success: resp.Success, Result: mustStruct(resp.Result), Error: toProtoError(resp.Error)}
+}
+
+func serviceResponse(requestID string, resp *ServiceResponse, callErr error) *v1.InvokeResponse {
 	if callErr != nil {
 		return &v1.InvokeResponse{RequestId: requestID, Error: protocolError("INTERNAL", callErr.Error())}
 	}

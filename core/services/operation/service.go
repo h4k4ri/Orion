@@ -74,6 +74,16 @@ func (s *OperationService) GetOperation(ctx context.Context, operationID string)
 	return s.operationRepo.Get(ctx, operationID)
 }
 
+// GetByIdempotencyKey returns the operation recorded for key, if any. It is
+// the single lookup used by callers that need request-level idempotency (for
+// example POST /resources with an Idempotency-Key header).
+func (s *OperationService) GetByIdempotencyKey(ctx context.Context, key string) (*domain.Operation, error) {
+	if key == "" {
+		return nil, fmt.Errorf("idempotency key is required")
+	}
+	return s.operationRepo.GetByIdempotencyKey(ctx, key)
+}
+
 func (s *OperationService) ListByResource(ctx context.Context, resourceID string) ([]*domain.Operation, error) {
 	return s.operationRepo.ListByResource(ctx, resourceID)
 }
