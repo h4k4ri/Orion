@@ -30,6 +30,7 @@ use (
 	./plugins/messaging
 	./plugins/telemetry
 	./plugins/s3
+	./plugins/secrets
 	./plugins/smb
 	./plugins/zfs
 	./sdk/go
