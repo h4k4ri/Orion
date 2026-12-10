@@ -26,6 +26,14 @@ type PluginRegistry struct {
 	providerRepo ports.ProviderRepository
 }
 
+// Health states recorded by the registry. UNKNOWN is the Register-time state
+// before any health check has run.
+const (
+	HealthUnknown   = "UNKNOWN"
+	HealthHealthy   = "HEALTHY"
+	HealthUnhealthy = "UNHEALTHY"
+)
+
 type RegisteredPlugin struct {
 	PluginID      string
 	Name          string
@@ -36,6 +44,16 @@ type RegisteredPlugin struct {
 	Client        PluginExecutorClient
 	RegisteredAt  time.Time
 	LastHeartbeat time.Time
+	// Endpoint is the address the plugin registered with (the same value used
+	// to dial Conn). It is immutable after Register.
+	Endpoint string
+	// HealthState is one of HealthUnknown, HealthHealthy or HealthUnhealthy.
+	HealthState string
+	// LastHealthCheck is when HealthState/HealthMessage were last recorded;
+	// it stays zero until the first health check runs.
+	LastHealthCheck time.Time
+	// HealthMessage carries the detail message of the last health check.
+	HealthMessage string
 	// NormalizedRequires holds the manifest requires as sorted, deduplicated
 	// "kind@version" keys.
 	NormalizedRequires []string
@@ -210,6 +228,8 @@ func (r *PluginRegistry) Register(ctx context.Context, name, version, vendor str
 		Client:        &grpcClient{client: v1.NewPluginExecutorClient(conn)},
 		RegisteredAt:  time.Now(),
 		LastHeartbeat: time.Now(),
+		Endpoint:      endpoint,
+		HealthState:   HealthUnknown,
 	}
 	r.plugins[pluginID] = plugin
 
@@ -313,6 +333,50 @@ func (r *PluginRegistry) UpdateHeartbeat(ctx context.Context, pluginID string) e
 	}
 	p.LastHeartbeat = time.Now()
 	return nil
+}
+
+// SetHealth records the health state and message for pluginID and stamps
+// LastHealthCheck with the current time. It runs under the registry lock, the
+// same lock that guards every other RegisteredPlugin mutation.
+func (r *PluginRegistry) SetHealth(pluginID, state, message string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	p, ok := r.plugins[pluginID]
+	if !ok {
+		return fmt.Errorf("plugin not found: %s", pluginID)
+	}
+	p.HealthState = state
+	p.HealthMessage = message
+	p.LastHealthCheck = time.Now()
+	return nil
+}
+
+// Health returns copies of the recorded health state, detail message and
+// timestamp for pluginID (strings and time.Time are values, so no internal
+// pointer escapes). It returns an error when the plugin is not registered.
+func (r *PluginRegistry) Health(pluginID string) (state string, message string, lastCheck time.Time, err error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	p, ok := r.plugins[pluginID]
+	if !ok {
+		return "", "", time.Time{}, fmt.Errorf("plugin not found: %s", pluginID)
+	}
+	return p.HealthState, p.HealthMessage, p.LastHealthCheck, nil
+}
+
+// EndpointValue returns the endpoint the plugin registered with, or "" when
+// the plugin is not registered.
+func (r *PluginRegistry) EndpointValue(pluginID string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	p, ok := r.plugins[pluginID]
+	if !ok {
+		return ""
+	}
+	return p.Endpoint
 }
 
 // providesLocked builds the kind@version → plugin IDs index. Callers must hold
