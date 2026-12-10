@@ -33,6 +33,7 @@ use (
 	./plugins/secrets
 	./plugins/smb
 	./plugins/zfs
+	./sdk/client
 	./sdk/go
 	./sdk/go/httpapi
 	./sdk/go/identity
