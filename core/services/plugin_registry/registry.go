@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +36,14 @@ type RegisteredPlugin struct {
 	Client        PluginExecutorClient
 	RegisteredAt  time.Time
 	LastHeartbeat time.Time
+	// NormalizedRequires holds the manifest requires as sorted, deduplicated
+	// "kind@version" keys.
+	NormalizedRequires []string
+	// UnmetRequires is a Register-time snapshot of NormalizedRequires entries
+	// that no registered plugin (including this one) provided at that moment.
+	// It may be stale as plugins register later; use UnmetDependencies for a
+	// live recomputation.
+	UnmetRequires []string
 }
 
 type PluginExecutorClient interface {
@@ -74,6 +85,54 @@ func NewPluginRegistry(providerRepo ports.ProviderRepository) *PluginRegistry {
 	}
 }
 
+// Kind format rules, mirrored locally from contracts/registry so the core
+// module never imports the contracts module.
+var (
+	kindNamespacePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+	kindNamePattern      = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*$`)
+)
+
+// validContractKind reports whether kind has the form namespace/name with a
+// reverse-DNS namespace (at least one dot) and a lowercase dotted name.
+func validContractKind(kind string) bool {
+	separator := strings.Index(kind, "/")
+	if separator <= 0 || separator == len(kind)-1 {
+		return false
+	}
+	if strings.Index(kind[separator+1:], "/") >= 0 {
+		return false
+	}
+	return kindNamespacePattern.MatchString(kind[:separator]) && kindNamePattern.MatchString(kind[separator+1:])
+}
+
+// contractKey normalizes a contract as "kind@version".
+func contractKey(kind, version string) string {
+	return kind + "@" + version
+}
+
+// normalizeRequires returns manifest requires as sorted, deduplicated
+// "kind@version" keys.
+func normalizeRequires(requires []domain.ContractDeclaration) []string {
+	if len(requires) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(requires))
+	keys := make([]string, 0, len(requires))
+	for _, req := range requires {
+		if req.Kind == "" || req.Version == "" {
+			continue
+		}
+		key := contractKey(req.Kind, req.Version)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 func (r *PluginRegistry) Register(ctx context.Context, name, version, vendor string, manifest *domain.PluginManifest, endpoint string) (string, error) {
 	if manifest == nil {
 		return "", fmt.Errorf("plugin manifest is required")
@@ -81,14 +140,54 @@ func (r *PluginRegistry) Register(ctx context.Context, name, version, vendor str
 	if name == "" || version == "" || endpoint == "" {
 		return "", fmt.Errorf("plugin name, version and endpoint are required")
 	}
-	for _, resource := range manifest.Resources {
+	for _, resource := range manifest.Implements {
 		if resource.Kind == "" || resource.Version == "" {
 			return "", fmt.Errorf("plugin manifest contains an invalid resource declaration")
 		}
+		if !validContractKind(resource.Kind) {
+			return "", fmt.Errorf("plugin manifest contains an invalid resource kind %q", resource.Kind)
+		}
 	}
-	for _, relationship := range manifest.Relationships {
+	for _, relationship := range manifest.ImplementsRelationships {
 		if relationship.Kind == "" || relationship.Version == "" {
 			return "", fmt.Errorf("plugin manifest contains an invalid relationship declaration")
+		}
+		if !validContractKind(relationship.Kind) {
+			return "", fmt.Errorf("plugin manifest contains an invalid relationship kind %q", relationship.Kind)
+		}
+	}
+	for _, service := range manifest.ImplementsServices {
+		if service.Kind == "" || service.Version == "" || len(service.Methods) == 0 {
+			return "", fmt.Errorf("plugin manifest contains an invalid service declaration: kind, version and methods are required")
+		}
+		if !validContractKind(service.Kind) {
+			return "", fmt.Errorf("plugin manifest contains an invalid service kind %q", service.Kind)
+		}
+	}
+	for _, workflow := range manifest.ImplementsWorkflows {
+		if workflow.Kind == "" || workflow.Version == "" {
+			return "", fmt.Errorf("plugin manifest contains an invalid workflow declaration")
+		}
+		if !validContractKind(workflow.Kind) {
+			return "", fmt.Errorf("plugin manifest contains an invalid workflow kind %q", workflow.Kind)
+		}
+	}
+	for _, subscription := range manifest.Subscriptions {
+		if subscription.Event == "" || subscription.Version == "" {
+			return "", fmt.Errorf("plugin manifest contains an invalid subscription declaration: event and version are required")
+		}
+	}
+	for _, publication := range manifest.Publishes {
+		if publication.Event == "" || publication.Version == "" {
+			return "", fmt.Errorf("plugin manifest contains an invalid publication declaration: event and version are required")
+		}
+	}
+	for _, requirement := range manifest.Requires {
+		if requirement.Kind == "" || requirement.Version == "" {
+			return "", fmt.Errorf("plugin manifest contains an invalid requirement declaration: kind and version are required")
+		}
+		if !validContractKind(requirement.Kind) {
+			return "", fmt.Errorf("plugin manifest contains an invalid requirement kind %q", requirement.Kind)
 		}
 	}
 	r.mu.Lock()
@@ -101,7 +200,7 @@ func (r *PluginRegistry) Register(ctx context.Context, name, version, vendor str
 		return "", fmt.Errorf("failed to connect to plugin: %w", err)
 	}
 
-	r.plugins[pluginID] = &RegisteredPlugin{
+	plugin := &RegisteredPlugin{
 		PluginID:      pluginID,
 		Name:          name,
 		Version:       version,
@@ -111,6 +210,18 @@ func (r *PluginRegistry) Register(ctx context.Context, name, version, vendor str
 		Client:        &grpcClient{client: v1.NewPluginExecutorClient(conn)},
 		RegisteredAt:  time.Now(),
 		LastHeartbeat: time.Now(),
+	}
+	r.plugins[pluginID] = plugin
+
+	// Snapshot the normalized requires and mark those nobody provides yet
+	// (the plugin's own provides count, so self-satisfied requirements are
+	// not unmet).
+	plugin.NormalizedRequires = normalizeRequires(manifest.Requires)
+	provided := r.providesLocked()
+	for _, key := range plugin.NormalizedRequires {
+		if _, ok := provided[key]; !ok {
+			plugin.UnmetRequires = append(plugin.UnmetRequires, key)
+		}
 	}
 
 	return pluginID, nil
@@ -202,4 +313,90 @@ func (r *PluginRegistry) UpdateHeartbeat(ctx context.Context, pluginID string) e
 	}
 	p.LastHeartbeat = time.Now()
 	return nil
+}
+
+// providesLocked builds the kind@version → plugin IDs index. Callers must hold
+// r.mu. Implemented contracts come from "implements", "implementsServices" and
+// "implementsWorkflows"; "implementsRelationships" is intentionally excluded
+// because relationships are not invokable services.
+func (r *PluginRegistry) providesLocked() map[string]map[string]struct{} {
+	idx := make(map[string]map[string]struct{})
+	add := func(kind, version, pluginID string) {
+		if kind == "" || version == "" {
+			return
+		}
+		key := contractKey(kind, version)
+		ids := idx[key]
+		if ids == nil {
+			ids = make(map[string]struct{})
+			idx[key] = ids
+		}
+		ids[pluginID] = struct{}{}
+	}
+	for id, p := range r.plugins {
+		if p == nil || p.Manifest == nil {
+			continue
+		}
+		for _, resource := range p.Manifest.Implements {
+			add(resource.Kind, resource.Version, id)
+		}
+		for _, service := range p.Manifest.ImplementsServices {
+			add(service.Kind, service.Version, id)
+		}
+		for _, workflow := range p.Manifest.ImplementsWorkflows {
+			add(workflow.Kind, workflow.Version, id)
+		}
+	}
+	return idx
+}
+
+// Provides returns an index of every implemented contract as "kind@version" →
+// sorted list of plugin IDs providing it.
+func (r *PluginRegistry) Provides() map[string][]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	raw := r.providesLocked()
+	out := make(map[string][]string, len(raw))
+	for key, idSet := range raw {
+		ids := make([]string, 0, len(idSet))
+		for id := range idSet {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		out[key] = ids
+	}
+	return out
+}
+
+// UnmetDependencies returns the sorted "kind@version" requires of pluginID
+// that no registered plugin (including pluginID itself) provides. It
+// recomputes against the live registry, unlike RegisteredPlugin.UnmetRequires.
+func (r *PluginRegistry) UnmetDependencies(pluginID string) []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	p, ok := r.plugins[pluginID]
+	if !ok || p == nil {
+		return nil
+	}
+	requires := p.NormalizedRequires
+	if requires == nil && p.Manifest != nil {
+		requires = normalizeRequires(p.Manifest.Requires)
+	}
+	if len(requires) == 0 {
+		return nil
+	}
+	provided := r.providesLocked()
+	seen := make(map[string]bool, len(requires))
+	unmet := make([]string, 0, len(requires))
+	for _, key := range requires {
+		if _, ok := provided[key]; ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		unmet = append(unmet, key)
+	}
+	sort.Strings(unmet)
+	return unmet
 }
