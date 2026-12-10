@@ -1,0 +1,63 @@
+kind: orion.io/billing.invoice
+version: v1
+
+description: Issue and read invoices for a project billing period
+
+methods:
+  - name: issueInvoice
+    description: Issue an invoice for the usage recorded in a billing period
+    inputSchema:
+      type: object
+      required: [projectId, period]
+      properties:
+        projectId:
+          type: string
+          description: Project the invoice belongs to
+        period:
+          type: string
+          description: Billing period in YYYY-MM format
+    outputSchema:
+      type: object
+      required: [invoiceId, total, status]
+      properties:
+        invoiceId:
+          type: string
+          description: Identifier of the issued invoice
+        period:
+          type: string
+          description: Billing period of the invoice
+        total:
+          type: number
+          description: Total amount of the invoice
+          minimum: 0
+        status:
+          type: string
+          description: Invoice status
+          enum: [ISSUED]
+
+  - name: getInvoice
+    description: Read a previously issued invoice
+    inputSchema:
+      type: object
+      required: [invoiceId]
+      properties:
+        invoiceId:
+          type: string
+          description: Identifier of the invoice
+    outputSchema:
+      type: object
+      required: [invoiceId, period, total, status]
+      properties:
+        invoiceId:
+          type: string
+        period:
+          type: string
+          description: Billing period of the invoice
+        total:
+          type: number
+          description: Total amount of the invoice
+          minimum: 0
+        status:
+          type: string
+          description: Invoice status
+          enum: [ISSUED]

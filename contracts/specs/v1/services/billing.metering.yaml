@@ -1,0 +1,43 @@
+kind: orion.io/billing.metering
+version: v1
+
+description: Record metered usage and price it for a project
+
+methods:
+  - name: recordUsage
+    description: Record a usage sample and debit the priced cost from the project ledger
+    inputSchema:
+      type: object
+      required: [projectId, metric, quantity]
+      properties:
+        projectId:
+          type: string
+          description: Project the usage belongs to
+        metric:
+          type: string
+          description: Name of the recorded metric
+        quantity:
+          type: number
+          description: Recorded quantity, must be greater than zero
+          minimum: 0
+        unit:
+          type: string
+          description: Unit of the quantity
+          default: unit
+        period:
+          type: string
+          description: Billing period in YYYY-MM format, defaults to the current period
+    outputSchema:
+      type: object
+      required: [accepted, usageId]
+      properties:
+        accepted:
+          type: boolean
+          description: True when the usage sample was stored
+        usageId:
+          type: string
+          description: Identifier of the stored usage sample
+        cost:
+          type: number
+          description: Priced cost of the usage sample
+          minimum: 0

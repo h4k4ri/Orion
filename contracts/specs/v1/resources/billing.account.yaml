@@ -1,0 +1,61 @@
+kind: orion.io/billing.account
+version: v1
+
+description: Billing account holding the credit balance of a project
+
+capabilitiesSchema:
+  type: object
+  properties:
+    creditBalance:
+      type: number
+      description: Current credit balance of the account
+      default: 0
+    appendOnlyLedger:
+      type: boolean
+      description: Every balance movement is recorded in an append-only ledger
+      default: true
+
+operations:
+  - name: create
+    description: Create a billing account for a project
+    inputSchema:
+      type: object
+      required: [projectId, name]
+      properties:
+        projectId:
+          type: string
+          description: Project that owns the account
+        name:
+          type: string
+          description: Display name of the account
+    outputSchema:
+      type: object
+      required: [accountId]
+      properties:
+        accountId:
+          type: string
+          description: Identifier of the created account
+        projectId:
+          type: string
+        name:
+          type: string
+        creditBalance:
+          type: number
+          description: Credit balance of the new account
+          default: 0
+
+  - name: delete
+    description: Delete a billing account
+    inputSchema:
+      type: object
+      required: [resourceId]
+      properties:
+        resourceId:
+          type: string
+          description: Identifier of the account to delete
+    outputSchema:
+      type: object
+      properties:
+        deleted:
+          type: boolean
+          description: True when the account no longer exists

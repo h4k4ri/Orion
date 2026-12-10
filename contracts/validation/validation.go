@@ -241,7 +241,8 @@ func knownResourceKind(kind string) bool {
 		resources.NetworkNetworkKind, resources.NetworkSubnetKind, resources.NetworkPortKind, resources.NetworkRouterKind, resources.NetworkFloatingIpKind,
 		resources.LoadbalancerLoadbalancerKind, resources.LoadbalancerListenerKind, resources.LoadbalancerPoolKind, resources.LoadbalancerMemberKind, resources.LoadbalancerHealthmonitorKind,
 		resources.SecretSecretKind, resources.SecretKeyKind, resources.SecretCertificateKind, resources.DNSZoneKind, resources.DNSRecordKind,
-		resources.ImageImageKind, resources.BackupJobKind, resources.DatabaseInstanceKind, resources.MonitoringMetricKind, resources.MonitoringAlarmKind, resources.HAProtectionKind:
+		resources.ImageImageKind, resources.BackupJobKind, resources.DatabaseInstanceKind, resources.MonitoringMetricKind, resources.MonitoringAlarmKind, resources.HAProtectionKind,
+		resources.ResourceBillingAccountKind:
 		return true
 	default:
 		return false
@@ -260,7 +261,7 @@ func knownRelationshipKind(kind string) bool {
 
 func knownServiceKind(kind string) bool {
 	switch kind {
-	case services.ServiceBillingReportKind, services.ServiceSecretManagerKind:
+	case services.ServiceBillingReportKind, services.ServiceBillingMeteringKind, services.ServiceBillingInvoiceKind, services.ServiceSecretManagerKind:
 		return true
 	default:
 		return false

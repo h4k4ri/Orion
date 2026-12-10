@@ -10,6 +10,7 @@ use (
 	./core
 	./plugins/backup
 	./plugins/baremetal
+	./plugins/billing
 	./plugins/ceph
 	./plugins/cephfs
 	./plugins/containers
