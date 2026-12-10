@@ -27,6 +27,7 @@ const (
 	TypeRelationship = "relationship"
 	TypeService      = "service"
 	TypeEvent        = "event"
+	TypeWorkflow     = "workflow"
 )
 
 // OfficialNamespace is the reserved namespace of the official package.
@@ -171,7 +172,7 @@ func (r *Registry) Install(pkg Package) error {
 			return fmt.Errorf("registry: package %q: contract %s: version is required", pkg.ID, ref)
 		}
 		if !isValidType(c.Type) {
-			return fmt.Errorf("registry: package %q: contract %s: invalid type %q (must be resource, relationship, service or event)", pkg.ID, ref, c.Type)
+			return fmt.Errorf("registry: package %q: contract %s: invalid type %q (must be resource, relationship, service, event or workflow)", pkg.ID, ref, c.Type)
 		}
 		if !IsValidKind(c.Kind) {
 			return fmt.Errorf("registry: package %q: contract %s: malformed kind %q", pkg.ID, ref, c.Kind)
@@ -220,13 +221,14 @@ var officialSubdirs = []struct {
 	{dir: "relationships", typ: TypeRelationship},
 	{dir: "services", typ: TypeService},
 	{dir: "events", typ: TypeEvent},
+	{dir: "workflows", typ: TypeWorkflow},
 }
 
 var versionDirPattern = regexp.MustCompile(`^v\d+$`)
 
 // LoadOfficial loads the official contract package from a specs/v1 directory
-// containing the resources/, relationships/, services/ and events/
-// subdirectories. Missing subdirectories are skipped; inside them every
+// containing the resources/, relationships/, services/, events/ and
+// workflows/ subdirectories. Missing subdirectories are skipped; inside them every
 // *.yaml file defines one contract whose type is derived from the
 // subdirectory. Contracts without kind or version are an error.
 //
@@ -297,7 +299,7 @@ func IsValidKind(kind string) bool {
 
 func isValidType(t string) bool {
 	switch t {
-	case TypeResource, TypeRelationship, TypeService, TypeEvent:
+	case TypeResource, TypeRelationship, TypeService, TypeEvent, TypeWorkflow:
 		return true
 	}
 	return false

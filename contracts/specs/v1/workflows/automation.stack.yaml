@@ -1,0 +1,71 @@
+kind: orion.io/automation.stack
+version: v1
+
+description: Manage infrastructure-as-code stacks and their desired specification
+
+operations:
+  - name: create
+    description: Create a stack and record its desired specification
+    inputSchema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Name of the stack
+        spec:
+          type: string
+          description: Desired specification of the stack
+    outputSchema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Name of the created stack
+        spec:
+          type: string
+          description: Desired specification recorded for the stack
+
+  - name: update
+    description: Replace the desired specification of an existing stack
+    inputSchema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Name of the stack
+        spec:
+          type: string
+          description: New desired specification of the stack
+    outputSchema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Name of the updated stack
+        spec:
+          type: string
+          description: Desired specification recorded for the stack
+
+  - name: delete
+    description: Delete a stack and its recorded desired specification
+    inputSchema:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Name of the stack
+    outputSchema:
+      type: object
+      required: [name, deleted]
+      properties:
+        name:
+          type: string
+          description: Name of the deleted stack
+        deleted:
+          type: boolean
+          description: Whether the stack was removed

@@ -1,0 +1,86 @@
+kind: orion.io/automation.workspace
+version: v1
+
+description: Create, select and delete the workspaces of an automation stack
+
+operations:
+  - name: create
+    description: Create a workspace inside a stack and make it the active workspace
+    inputSchema:
+      type: object
+      required: [stack, workspace]
+      properties:
+        stack:
+          type: string
+          description: Stack that owns the workspace
+        workspace:
+          type: string
+          description: Name of the workspace to create
+    outputSchema:
+      type: object
+      required: [stack, workspace, active]
+      properties:
+        stack:
+          type: string
+          description: Stack that owns the workspace
+        workspace:
+          type: string
+          description: Name of the created workspace
+        active:
+          type: boolean
+          description: Whether the workspace is the active one for the stack
+
+  - name: select
+    description: Make an existing workspace the active workspace of the stack
+    inputSchema:
+      type: object
+      required: [stack, workspace]
+      properties:
+        stack:
+          type: string
+          description: Stack that owns the workspace
+        workspace:
+          type: string
+          description: Name of the workspace to select
+    outputSchema:
+      type: object
+      required: [stack, workspace, active]
+      properties:
+        stack:
+          type: string
+          description: Stack that owns the workspace
+        workspace:
+          type: string
+          description: Name of the selected workspace
+        active:
+          type: boolean
+          description: Whether the workspace is the active one for the stack
+
+  - name: delete
+    description: Delete a workspace; an empty state is required unless force is set
+    inputSchema:
+      type: object
+      required: [stack, workspace]
+      properties:
+        stack:
+          type: string
+          description: Stack that owns the workspace
+        workspace:
+          type: string
+          description: Name of the workspace to delete
+        force:
+          type: boolean
+          description: Delete even when the workspace still holds state
+    outputSchema:
+      type: object
+      required: [stack, workspace, deleted]
+      properties:
+        stack:
+          type: string
+          description: Stack that owned the workspace
+        workspace:
+          type: string
+          description: Name of the deleted workspace
+        deleted:
+          type: boolean
+          description: Whether the workspace was removed

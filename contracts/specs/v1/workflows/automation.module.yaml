@@ -1,0 +1,57 @@
+kind: orion.io/automation.module
+version: v1
+
+description: Register and validate reusable infrastructure modules
+
+operations:
+  - name: register
+    description: Store a module definition (name, source and optional version)
+    inputSchema:
+      type: object
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          description: Name of the module
+        source:
+          type: string
+          description: Source address of the module
+        version:
+          type: string
+          description: Semantic version of the module
+    outputSchema:
+      type: object
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          description: Name of the registered module
+        source:
+          type: string
+          description: Source address of the module
+        version:
+          type: string
+          description: Semantic version of the module
+
+  - name: validate
+    description: Check the mandatory fields and the semantic version of a module definition
+    inputSchema:
+      type: object
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          description: Name of the module
+        source:
+          type: string
+          description: Source address of the module
+        version:
+          type: string
+          description: Semantic version of the module
+    outputSchema:
+      type: object
+      required: [valid]
+      properties:
+        valid:
+          type: boolean
+          description: Whether the module definition is valid

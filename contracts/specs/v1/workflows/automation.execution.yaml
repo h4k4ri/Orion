@@ -1,0 +1,77 @@
+kind: orion.io/automation.execution
+version: v1
+
+description: Apply, destroy and cancel the executions of an automation workspace
+
+operations:
+  - name: apply
+    description: Apply an approved plan to the workspace and persist the resulting state
+    inputSchema:
+      type: object
+      required: [stack, workspace, planId]
+      properties:
+        stack:
+          type: string
+          description: Stack the execution belongs to
+        workspace:
+          type: string
+          description: Workspace the execution targets
+        planId:
+          type: string
+          description: Identifier of the approved plan to apply
+    outputSchema:
+      type: object
+      required: [planId, workspace, applied]
+      properties:
+        planId:
+          type: string
+          description: Identifier of the applied plan
+        workspace:
+          type: string
+          description: Workspace that was updated
+        applied:
+          type: boolean
+          description: Whether the execution completed
+
+  - name: destroy
+    description: Destroy the infrastructure of the workspace and clear its state
+    inputSchema:
+      type: object
+      required: [stack, workspace]
+      properties:
+        stack:
+          type: string
+          description: Stack the execution belongs to
+        workspace:
+          type: string
+          description: Workspace to destroy
+    outputSchema:
+      type: object
+      required: [workspace, destroyed]
+      properties:
+        workspace:
+          type: string
+          description: Workspace that was destroyed
+        destroyed:
+          type: boolean
+          description: Whether the destroy completed
+
+  - name: cancel
+    description: Cancel the execution currently running for the workspace
+    inputSchema:
+      type: object
+      required: [workspace]
+      properties:
+        workspace:
+          type: string
+          description: Workspace whose execution should be cancelled
+    outputSchema:
+      type: object
+      required: [workspace, cancelled]
+      properties:
+        workspace:
+          type: string
+          description: Workspace whose execution was cancelled
+        cancelled:
+          type: boolean
+          description: Whether a running execution was cancelled

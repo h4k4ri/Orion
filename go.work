@@ -39,4 +39,5 @@ use (
 	./sdk/go/security
 	./services/orion-baremetal
 	./tests/conformance
+	./plugins/terraform
 )

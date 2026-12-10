@@ -76,7 +76,7 @@ func LoadPackageDir(dir string) (Package, error) {
 			return Package{}, fmt.Errorf("registry: package manifest %s: contracts[%d]: version is required for kind %q", manifestPath, i, e.Kind)
 		}
 		if !isValidType(e.Type) {
-			return Package{}, fmt.Errorf("registry: package manifest %s: contract %s: invalid type %q (must be resource, relationship, service or event)", manifestPath, ref, e.Type)
+			return Package{}, fmt.Errorf("registry: package manifest %s: contract %s: invalid type %q (must be resource, relationship, service, event or workflow)", manifestPath, ref, e.Type)
 		}
 		if _, dup := entries[ref]; dup {
 			return Package{}, fmt.Errorf("registry: package manifest %s: contract collision: %s is declared twice", manifestPath, ref)

@@ -11,6 +11,7 @@ import (
 	"github.com/horizon/orion/contracts/specs/v1/relationships"
 	"github.com/horizon/orion/contracts/specs/v1/resources"
 	"github.com/horizon/orion/contracts/specs/v1/services"
+	"github.com/horizon/orion/contracts/specs/v1/workflows"
 )
 
 type ValidationError struct {
@@ -64,6 +65,11 @@ func (v *Validator) ValidatePluginManifest(manifest interface{}) []ValidationErr
 			Version string   `json:"version"`
 			Methods []string `json:"methods"`
 		} `json:"implementsServices"`
+		Workflows []struct {
+			Kind       string   `json:"kind"`
+			Version    string   `json:"version"`
+			Operations []string `json:"operations"`
+		} `json:"implementsWorkflows"`
 		Subscriptions []struct {
 			Event   string `json:"event"`
 			Version string `json:"version"`
@@ -134,6 +140,19 @@ func (v *Validator) ValidatePluginManifest(manifest interface{}) []ValidationErr
 			errors = append(errors, ValidationError{field + ".methods", "must contain at least one method"})
 		}
 	}
+	for i, workflow := range normalized.Workflows {
+		field := fmt.Sprintf("implementsWorkflows[%d]", i)
+		if workflow.Kind == "" {
+			errors = append(errors, ValidationError{field + ".kind", "is required"})
+			continue
+		}
+		if err := v.ValidateWorkflowSpec(workflow.Kind, workflow.Version); err != nil {
+			errors = append(errors, ValidationError{field, err.Error()})
+		}
+		if len(workflow.Operations) == 0 {
+			errors = append(errors, ValidationError{field + ".operations", "must contain at least one operation"})
+		}
+	}
 	for i, subscription := range normalized.Subscriptions {
 		field := fmt.Sprintf("subscriptions[%d]", i)
 		if subscription.Event == "" {
@@ -179,6 +198,22 @@ func (v *Validator) ValidateServiceSpec(kind, version string) error {
 	}
 	if strings.HasPrefix(kind, officialKindNamespace) && !knownServiceKind(kind) {
 		return fmt.Errorf("unknown service kind: %s", kind)
+	}
+	if version != "v1" {
+		return fmt.Errorf("unsupported version for %s: %s", kind, version)
+	}
+	return nil
+}
+
+// ValidateWorkflowSpec checks a workflow contract reference: the kind must be
+// well formed (official kinds are restricted to the known list) and the only
+// supported version is v1.
+func (v *Validator) ValidateWorkflowSpec(kind, version string) error {
+	if err := validateKindShape(kind); err != nil {
+		return err
+	}
+	if strings.HasPrefix(kind, officialKindNamespace) && !knownWorkflowKind(kind) {
+		return fmt.Errorf("unknown workflow kind: %s", kind)
 	}
 	if version != "v1" {
 		return fmt.Errorf("unsupported version for %s: %s", kind, version)
@@ -273,6 +308,16 @@ func knownEventKind(kind string) bool {
 	case events.ResourceCreatedKind, events.ResourceUpdatedKind, events.ResourceDeletedKind,
 		events.UsageRecordedKind, events.OperationCompletedKind, events.ProviderUnavailableKind,
 		events.QuotaExceededKind, events.SecretRotatedKind:
+		return true
+	default:
+		return false
+	}
+}
+
+func knownWorkflowKind(kind string) bool {
+	switch kind {
+	case workflows.AutomationStackKind, workflows.AutomationWorkspaceKind, workflows.AutomationPlanKind,
+		workflows.AutomationExecutionKind, workflows.AutomationStateKind, workflows.AutomationModuleKind:
 		return true
 	default:
 		return false

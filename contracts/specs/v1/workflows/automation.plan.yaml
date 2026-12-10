@@ -1,0 +1,95 @@
+kind: orion.io/automation.plan
+version: v1
+
+description: Generate, inspect and approve the change plans of an automation stack
+
+operations:
+  - name: generate
+    description: Compare the desired specification with the saved state and record a plan
+    inputSchema:
+      type: object
+      required: [stack, workspace]
+      properties:
+        stack:
+          type: string
+          description: Stack the plan belongs to
+        workspace:
+          type: string
+          description: Workspace the plan targets
+        desired:
+          type: string
+          description: Desired specification used for the comparison
+    outputSchema:
+      type: object
+      required: [planId, stack, workspace, status]
+      properties:
+        planId:
+          type: string
+          description: Identifier of the recorded plan
+        stack:
+          type: string
+          description: Stack the plan belongs to
+        workspace:
+          type: string
+          description: Workspace the plan targets
+        status:
+          type: string
+          description: Status of the recorded plan
+          enum: [PENDING]
+        diff:
+          type: string
+          description: Human readable difference reported by the runner
+
+  - name: inspect
+    description: Read a recorded plan with its diff and status
+    inputSchema:
+      type: object
+      required: [planId]
+      properties:
+        planId:
+          type: string
+          description: Identifier of the plan
+    outputSchema:
+      type: object
+      required: [planId, stack, workspace, status]
+      properties:
+        planId:
+          type: string
+          description: Identifier of the plan
+        stack:
+          type: string
+          description: Stack the plan belongs to
+        workspace:
+          type: string
+          description: Workspace the plan targets
+        status:
+          type: string
+          description: Status of the plan
+          enum: [PENDING, APPROVED, REJECTED, APPLIED]
+        diff:
+          type: string
+          description: Human readable difference reported by the runner
+
+  - name: approve
+    description: Approve a pending plan, or reject it when approve is false
+    inputSchema:
+      type: object
+      required: [planId]
+      properties:
+        planId:
+          type: string
+          description: Identifier of the plan
+        approve:
+          type: boolean
+          description: Approve the plan when true, reject it when false
+    outputSchema:
+      type: object
+      required: [planId, status]
+      properties:
+        planId:
+          type: string
+          description: Identifier of the plan
+        status:
+          type: string
+          description: Status after the decision
+          enum: [APPROVED, REJECTED]

@@ -1,0 +1,48 @@
+kind: orion.io/automation.state
+version: v1
+
+description: Inspect and import the saved state of an automation workspace
+
+operations:
+  - name: inspect
+    description: Return the state document saved for a workspace
+    inputSchema:
+      type: object
+      required: [workspace]
+      properties:
+        workspace:
+          type: string
+          description: Workspace whose state is read
+    outputSchema:
+      type: object
+      required: [workspace, state]
+      properties:
+        workspace:
+          type: string
+          description: Workspace whose state was read
+        state:
+          type: string
+          description: Saved state document
+
+  - name: import
+    description: Write an externally produced state document into a workspace
+    inputSchema:
+      type: object
+      required: [workspace, state]
+      properties:
+        workspace:
+          type: string
+          description: Workspace that receives the state
+        state:
+          type: string
+          description: State document to store
+    outputSchema:
+      type: object
+      required: [workspace, imported]
+      properties:
+        workspace:
+          type: string
+          description: Workspace that received the state
+        imported:
+          type: boolean
+          description: Whether the state was stored

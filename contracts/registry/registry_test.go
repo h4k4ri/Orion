@@ -347,6 +347,99 @@ type: resource
 	}
 }
 
+// TestLoadOfficialLoadsWorkflowContracts checks that the official specs
+// workflows/ subdirectory is loaded with the "workflow" contract type: the
+// registry must expose every automation.* workflow with Type "workflow".
+func TestLoadOfficialLoadsWorkflowContracts(t *testing.T) {
+	r := New()
+	if err := r.LoadOfficial("../specs/v1"); err != nil {
+		t.Fatalf("LoadOfficial(../specs/v1): %v", err)
+	}
+
+	kinds := []string{
+		"orion.io/automation.stack",
+		"orion.io/automation.workspace",
+		"orion.io/automation.plan",
+		"orion.io/automation.execution",
+		"orion.io/automation.state",
+		"orion.io/automation.module",
+	}
+	for _, kind := range kinds {
+		c, err := r.Get(kind, "v1")
+		if err != nil {
+			t.Fatalf("Get(%s@v1): %v", kind, err)
+		}
+		if c.Type != TypeWorkflow {
+			t.Errorf("%s@v1 Type = %q, want %q", kind, c.Type, TypeWorkflow)
+		}
+		if c.PackageID != OfficialPackageID {
+			t.Errorf("%s@v1 PackageID = %q, want %q", kind, c.PackageID, OfficialPackageID)
+		}
+		if c.Definition["kind"] != kind {
+			t.Errorf("%s@v1 Definition[kind] = %v", kind, c.Definition["kind"])
+		}
+	}
+}
+
+// TestLoadPackageDirAcceptsWorkflowType installs a third-party package whose
+// contract type is "workflow": LoadPackageDir must accept the type and the
+// registry must keep it as declared.
+func TestLoadPackageDirAcceptsWorkflowType(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "package.yaml"), `apiVersion: orion.io/v1
+packageId: community.example
+version: 1.0.0
+vendor: Example Community
+contracts:
+  - kind: community.example/deploy.pipeline
+    version: v1
+    type: workflow
+`)
+	writeFile(t, filepath.Join(dir, "pipeline.yaml"), `kind: community.example/deploy.pipeline
+version: v1
+description: Deploy pipeline workflow
+operations:
+  - name: run
+    description: Run the pipeline
+`)
+
+	pkg, err := LoadPackageDir(dir)
+	if err != nil {
+		t.Fatalf("LoadPackageDir: %v", err)
+	}
+	if len(pkg.Contracts) != 1 {
+		t.Fatalf("loaded %d contracts, want 1", len(pkg.Contracts))
+	}
+	if pkg.Contracts[0].Type != TypeWorkflow {
+		t.Errorf("Type = %q, want %q", pkg.Contracts[0].Type, TypeWorkflow)
+	}
+
+	r := New()
+	mustInstall(t, r, pkg)
+	c, err := r.Get("community.example/deploy.pipeline", "v1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if c.Type != TypeWorkflow {
+		t.Errorf("registered Type = %q, want %q", c.Type, TypeWorkflow)
+	}
+
+	// Any other type string is still rejected with the supported list.
+	bad := Package{
+		ID:      "bad.example",
+		Version: "1.0.0",
+		Vendor:  "Bad",
+		Contracts: []Contract{
+			{Kind: "community.example/bad.thing", Version: "v1", Type: "step"},
+		},
+	}
+	if err := r.Install(bad); err == nil {
+		t.Fatal(`contract type "step" was accepted`)
+	} else if !strings.Contains(err.Error(), "workflow") {
+		t.Errorf("error %q does not list the supported types", err)
+	}
+}
+
 func TestKindHelpers(t *testing.T) {
 	valid := []string{
 		"orion.io/storage.volume",
