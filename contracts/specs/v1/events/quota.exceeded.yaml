@@ -1,0 +1,49 @@
+kind: orion.io/quota.exceeded
+version: v1
+
+description: Emitted when a project or account exceeds a quota limit
+
+envelope:
+  description: Fields common to every Orion event envelope
+  fields:
+    - name: id
+      type: string
+      description: Unique identifier of the event
+    - name: type
+      type: string
+      description: Event type, equal to kind
+    - name: version
+      type: string
+      description: Version of the event schema
+    - name: source
+      type: string
+      description: Component that emitted the event
+    - name: projectId
+      type: string
+      description: Project the event belongs to
+    - name: resourceId
+      type: string
+      description: Resource affected by the event
+    - name: timestamp
+      type: string
+      description: RFC 3339 timestamp of the event
+    - name: correlationId
+      type: string
+      description: Identifier linking the event to its originating operation
+
+dataSchema:
+  type: object
+  required: [quota, limit, current]
+  properties:
+    quota:
+      type: string
+      description: Name of the exceeded quota
+    limit:
+      type: number
+      description: Configured quota limit
+    current:
+      type: number
+      description: Current usage that exceeded the limit
+    unit:
+      type: string
+      description: Unit shared by limit and current
