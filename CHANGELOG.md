@@ -15,6 +15,9 @@ All notable changes to Orion are recorded here. The format follows [Keep a Chang
 ### Changed
 - `docs/plugin-system-architecture.md`: the old rule "a plugin does not define contracts" now reads — official contracts live in the `orion.io` namespace and are maintained by Orion; third-party contracts are packages in their own reverse-DNS namespace, installed explicitly by the administrator; plugins only declare which kinds@version they implement.
 
+### Fixed
+- **PostgreSQL adapter hardened by live validation** — the new env-guarded integration test `core/adapters/postgres/store_integration_test.go` (`ORION_PG_SMOKE_DSN`) ran the five repositories, the idempotency unique index and the saga state machines against a real PostgreSQL 18 and caught five bugs that the in-memory adapter masked: NULL `error_code`/`error_message` scans failing every read of a fresh operation (5 scan sites now use `sql.NullString`), empty idempotency keys colliding with the partial unique index (now stored as `NULL`), nil JSONB configs on providers/relationships violating `NOT NULL` (coalesced to `{}`), the `relationship_executions.state` CHECK constrained to operation states instead of relationship states — which silently dropped saga completion updates (migration `0003_saga_execution_states.sql`), and an invalid `providers_updated_at` trigger referencing a nonexistent column that failed every provider UPDATE (migration `0004_drop_invalid_provider_trigger.sql`).
+
 ## [Unreleased]
 
 ### Added

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 
@@ -10,6 +11,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// jsonObject returns a JSONB-compatible value, mapping empty payloads to an
+// empty object so NOT NULL jsonb columns never receive NULL.
+func jsonObject(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(`{}`)
+	}
+	return raw
+}
 
 type Store struct {
 	pool *pgxpool.Pool
@@ -185,8 +195,15 @@ func (o *operationRepository) Create(ctx context.Context, op *domain.Operation) 
 			resource, resource_version, operation_name, state, attempt, max_attempts, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`
+	// An absent idempotency key must be stored as NULL: the partial unique
+	// index only covers non-NULL keys, and "" would collide across unrelated
+	// operations.
+	var idempotencyKey interface{}
+	if op.IdempotencyKey != "" {
+		idempotencyKey = op.IdempotencyKey
+	}
 	_, err := o.pool.Exec(ctx, query,
-		op.OperationID, op.RequestID, op.IdempotencyKey, op.TenantID, op.ProjectID, op.ProviderID,
+		op.OperationID, op.RequestID, idempotencyKey, op.TenantID, op.ProjectID, op.ProviderID,
 		op.Resource, op.ResourceVersion, op.OperationName, op.State, op.Attempt, op.MaxAttempts, op.CreatedAt,
 	)
 	return err
@@ -201,14 +218,17 @@ func (o *operationRepository) Get(ctx context.Context, id string) (*domain.Opera
 	`
 	row := o.pool.QueryRow(ctx, query, id)
 	var op domain.Operation
+	var errorCode, errorMessage sql.NullString
 	err := row.Scan(
 		&op.OperationID, &op.RequestID, &op.IdempotencyKey, &op.TenantID, &op.ProjectID, &op.ProviderID,
 		&op.Resource, &op.ResourceVersion, &op.OperationName, &op.State, &op.Attempt, &op.MaxAttempts,
-		&op.ErrorCode, &op.ErrorMessage, &op.StartedAt, &op.DeadlineAt, &op.CompletedAt, &op.CreatedAt,
+		&errorCode, &errorMessage, &op.StartedAt, &op.DeadlineAt, &op.CompletedAt, &op.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
+	op.ErrorCode = errorCode.String
+	op.ErrorMessage = errorMessage.String
 	return &op, nil
 }
 
@@ -241,14 +261,17 @@ func (o *operationRepository) ListByResource(ctx context.Context, resource strin
 	var ops []*domain.Operation
 	for rows.Next() {
 		var op domain.Operation
+		var errorCode, errorMessage sql.NullString
 		err := rows.Scan(
 			&op.OperationID, &op.RequestID, &op.IdempotencyKey, &op.TenantID, &op.ProjectID, &op.ProviderID,
 			&op.Resource, &op.ResourceVersion, &op.OperationName, &op.State, &op.Attempt, &op.MaxAttempts,
-			&op.ErrorCode, &op.ErrorMessage, &op.StartedAt, &op.DeadlineAt, &op.CompletedAt, &op.CreatedAt,
+			&errorCode, &errorMessage, &op.StartedAt, &op.DeadlineAt, &op.CompletedAt, &op.CreatedAt,
 		)
 		if err != nil {
 			return nil, err
 		}
+		op.ErrorCode = errorCode.String
+		op.ErrorMessage = errorMessage.String
 		ops = append(ops, &op)
 	}
 	return ops, nil
@@ -263,14 +286,17 @@ func (o *operationRepository) GetByIdempotencyKey(ctx context.Context, key strin
 	`
 	row := o.pool.QueryRow(ctx, query, key)
 	var op domain.Operation
+	var errorCode, errorMessage sql.NullString
 	err := row.Scan(
 		&op.OperationID, &op.RequestID, &op.IdempotencyKey, &op.TenantID, &op.ProjectID, &op.ProviderID,
 		&op.Resource, &op.ResourceVersion, &op.OperationName, &op.State, &op.Attempt, &op.MaxAttempts,
-		&op.ErrorCode, &op.ErrorMessage, &op.StartedAt, &op.DeadlineAt, &op.CompletedAt, &op.CreatedAt,
+		&errorCode, &errorMessage, &op.StartedAt, &op.DeadlineAt, &op.CompletedAt, &op.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
+	op.ErrorCode = errorCode.String
+	op.ErrorMessage = errorMessage.String
 	return &op, nil
 }
 
@@ -285,7 +311,7 @@ func (p *providerRepository) Create(ctx context.Context, prov *domain.Provider) 
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`
 	_, err := p.pool.Exec(ctx, query,
-		prov.ProviderID, prov.PluginID, prov.Name, prov.Endpoint, prov.Config, prov.EffectiveCapabilities,
+		prov.ProviderID, prov.PluginID, prov.Name, prov.Endpoint, jsonObject(prov.Config), jsonObject(prov.EffectiveCapabilities),
 		prov.AdministrativeState, prov.HealthState, prov.Generation, prov.ObservedGeneration, prov.CreatedAt, prov.LastSeenAt,
 	)
 	return err
@@ -396,7 +422,7 @@ func (r *relationshipRepository) Create(ctx context.Context, rel *domain.Resourc
 	`
 	_, err := r.pool.Exec(ctx, query,
 		rel.ID, rel.RelationshipKind, rel.TenantID, rel.ProjectID,
-		rel.SourceResourceID, rel.TargetResourceID, rel.State, rel.Config,
+		rel.SourceResourceID, rel.TargetResourceID, rel.State, jsonObject(rel.Config),
 		rel.Generation, rel.ObservedGeneration, rel.CreatedAt, rel.UpdatedAt,
 	)
 	return err
@@ -485,10 +511,13 @@ func (s *sagaExecutionRepository) GetExecution(ctx context.Context, id string) (
 	`
 	row := s.pool.QueryRow(ctx, query, id)
 	var e domain.RelationshipExecution
-	err := row.Scan(&e.ExecutionID, &e.RelationshipID, &e.Operation, &e.State, &e.ErrorCode, &e.ErrorMessage, &e.StartedAt, &e.CompletedAt)
+	var errorCode, errorMessage sql.NullString
+	err := row.Scan(&e.ExecutionID, &e.RelationshipID, &e.Operation, &e.State, &errorCode, &errorMessage, &e.StartedAt, &e.CompletedAt)
 	if err != nil {
 		return nil, err
 	}
+	e.ErrorCode = errorCode.String
+	e.ErrorMessage = errorMessage.String
 	return &e, nil
 }
 
@@ -544,14 +573,17 @@ func (s *sagaExecutionRepository) ListStepsByExecution(ctx context.Context, exec
 	var steps []*domain.SagaStepExecution
 	for rows.Next() {
 		var step domain.SagaStepExecution
+		var errorCode, errorMessage sql.NullString
 		err := rows.Scan(
 			&step.StepID, &step.ExecutionID, &step.StepIndex, &step.Role, &step.Operation,
 			&step.Input, &step.Output, &step.State, &step.CompensationRequired,
-			&step.CompensationInput, &step.ErrorCode, &step.ErrorMessage, &step.StartedAt, &step.CompletedAt,
+			&step.CompensationInput, &errorCode, &errorMessage, &step.StartedAt, &step.CompletedAt,
 		)
 		if err != nil {
 			return nil, err
 		}
+		step.ErrorCode = errorCode.String
+		step.ErrorMessage = errorMessage.String
 		steps = append(steps, &step)
 	}
 	return steps, nil

@@ -15,14 +15,19 @@ Documentos relacionados: [`plugin-system-architecture.md`](plugin-system-archite
 
 | Escopo | Comando | Resultado |
 |---|---|---|
-| Domain core | `cd core && go test ./...` | 9 pacotes OK — 57 testes |
+| Domain core | `cd core && go test ./...` | 9 pacotes OK — 57 testes (1 pulado: integração PostgreSQL exige `ORION_PG_SMOKE_DSN`) |
 | Contracts | `cd contracts && go test ./...` | 2 pacotes OK — 26 testes |
 | Plugin SDK | `cd sdk/go && go test ./...` | 1 pacote OK — 8 testes |
 | Client SDK | `cd sdk/client && go test ./...` | 1 pacote OK — 29 testes (54 execuções com subtestes) |
 | Conformance | `cd tests/conformance && go test ./...` | 1 pacote OK — 8 testes (17 execuções com subtestes) |
 | Módulo raiz | `go test ./...` | 11 pacotes OK — 26 testes |
+| PostgreSQL ao vivo | `ORION_PG_SMOKE_DSN=... go test ./adapters/postgres/ -count=1` | 1 teste — verde contra PostgreSQL 18 real (migrations 0001–0004 aplicadas por boot do kernel) |
 
-Total: **154 testes de nível superior, nenhuma falha**. Testes dos módulos de
+Total: **154 testes de nível superior + 1 integração ao vivo, nenhuma falha**.
+A integração ao vivo (`core/adapters/postgres/store_integration_test.go`)
+exercita os 5 repositórios, o índice único de idempotência e as máquinas de
+estado do saga; ela revelou e corrigiu 5 bugs só-visíveis-em-Postgres (ver
+`Fixed` do CHANGELOG em `12.0.0`). Testes dos módulos de
 plugin não foram re-executados nesta passada: billing (32) e terraform (44)
 batem com a contagem estática de `func Test` no tree atual; secrets é citado
 como "23 testes" conforme o commit `ffd4907` (17 funções `func Test` hoje).
@@ -121,8 +126,12 @@ como "23 testes" conforme o commit `ffd4907` (17 funções `func Test` hoje).
   Evidência: `services/orion-api/internal/adapters/http/handler_v12.go`
   (`mountV12`, linhas 168–199), `handler_v12_test.go`.
 - [x] **20. Kernel com Postgres | migrations embutidas | memória** —
-  `3c12dc8`. Evidência: `services/orion-api/internal/kernel/kernel.go`,
-  `pg.go`, `migrations/embed.go` (`migrations/embed_test.go`).
+  `3c12dc8` (+ `0003`/`0004` na validação ao vivo). Evidência:
+  `services/orion-api/internal/kernel/kernel.go`, `pg.go`,
+  `migrations/embed.go` (`migrations/embed_test.go`); boot real com
+  `ORION_DB_DSN` (healthz 200, migrations 0001–0004 aplicadas) e
+  `core/adapters/postgres/store_integration_test.go` verde contra
+  PostgreSQL 18.
 - [x] **21. Adapter de repositórios em memória** — `3c12dc8`.
   Evidência: `core/adapters/memory/` (5 repositórios thread-safe,
   sentinelas `ErrNotFound`/`ErrAlreadyExists`).
