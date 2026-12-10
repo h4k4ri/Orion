@@ -1,0 +1,53 @@
+# Perfil "minimal" — experimentação local do Orion v12.
+#
+# Sobreposição sobre docker-compose.dev.yml (a base continua dona de postgres,
+# nats, orion-operation e orion-node-agent; nada aqui duplica serviços da base).
+#
+# Uso:
+#   docker compose -f docker-compose.dev.yml -f distributions/minimal/compose.yaml up -d
+services:
+  orion-api:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-api/cmd/orion-api
+    ports:
+      - "8080:8080"
+    environment:
+      ORION_API_LISTEN_ADDR: ":8080"
+      # Microkernel embutido no orion-api: com DSN ele usa Postgres + migrations
+      # embutidas; vazio ele usa memória (neste perfil usamos Postgres).
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      # orion-operation vem da base e fala no host orion (rede "orion").
+      ORION_OPERATION_GRPC_ADDR: "orion-operation:50052"
+      ORION_CONTRACTS_DIR: "/contracts/specs/v1"
+      # Sem orion-identity neste perfil: as rotas /v1/* exigem bearer token e
+      # ficam 401 até um identity estar disponível (ver README do perfil).
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  plugin-billing:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./plugins/billing/cmd/billing
+    ports:
+      - "50061:50061"
+    environment:
+      # Mesmo endpoint de `go run ./plugins/billing/cmd/billing` (default do
+      # plugin é :50051, que colidiria com o orion-node-agent da base).
+      ORION_PLUGIN_ENDPOINT: ":50061"
+      # Vazio => store in-memory do plugin (nenhuma dependência externa).
+      ORION_BILLING_DATABASE_URL: ""
+    networks:
+      - default
+      - orion

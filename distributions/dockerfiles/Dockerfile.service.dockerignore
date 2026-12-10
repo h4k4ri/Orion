@@ -1,0 +1,12 @@
+# Contexto mínimo dos builds Go dos perfis. O BuildKit lê este arquivo porque
+# ele fica ao lado do Dockerfile (Dockerfile.service.dockerignore); os padrões são
+# relativos à raiz do repositório (contexto ".").
+.git
+target
+tmp
+bin
+docs
+docs-site
+deploy
+deployments
+packaging

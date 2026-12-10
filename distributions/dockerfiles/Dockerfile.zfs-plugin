@@ -1,0 +1,31 @@
+# Plugin ZFS dos perfis minicp e private-cloud.
+#
+# Segue o padrão de deployments/test-zfs/Dockerfile (ubuntu:24.04 +
+# zfsutils-linux, binário do plugin na imagem), mas builda o binário pelo
+# workspace Go do repositório, sem `go mod init`/`go mod tidy` manuais.
+#
+# O plugin executa `zfs` sob demanda: o container precisa de privileged: true
+# e de um host com módulo ZFS e um pool (por isso ele é opcional em runtime).
+FROM golang:1.27-alpine AS builder
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . ./
+RUN mkdir -p /out && CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/orion-zfs-plugin ./plugins/zfs/cmd
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends zfsutils-linux ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /out/orion-zfs-plugin /usr/local/bin/orion-zfs-plugin
+
+EXPOSE 50065
+
+ENTRYPOINT ["/usr/local/bin/orion-zfs-plugin"]

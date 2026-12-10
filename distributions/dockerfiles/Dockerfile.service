@@ -1,0 +1,48 @@
+# Dockerfile genérico dos perfis em distributions/.
+#
+# O repositório não tem Dockerfile para services/orion-* nem para plugins/*
+# (apenas services/orion-operation e agents/orion-node-agent têm, e são os
+# usados pela base docker-compose.dev.yml). Este arquivo builda qualquer
+# binário Go do workspace a partir de uma única variável de build:
+#
+#   build:
+#     context: .
+#     dockerfile: distributions/dockerfiles/Dockerfile.service
+#     args:
+#       ORION_BUILD_TARGET: ./services/orion-api/cmd/orion-api
+#
+# O contexto precisa ser a raiz do repositório ("."): o Compose resolve
+# caminhos relativos de build em relação ao primeiro arquivo passado com -f
+# (docker-compose.dev.yml). O descarte de diretórios pesados (target/, tmp/,
+# docs/) fica em Dockerfile.service.dockerignore, lido pelo BuildKit porque fica
+# ao lado do Dockerfile.
+#
+# O binário equivalente a `go run ./services/orion-api/cmd/orion-api` na raiz
+# do repo é o que este container executa.
+FROM golang:1.27-alpine AS builder
+
+ARG ORION_BUILD_TARGET
+RUN test -n "$ORION_BUILD_TARGET" || { echo "ORION_BUILD_TARGET is required" >&2; exit 1; }
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . ./
+# /out/empty-tmp vira /tmp na imagem final: scratch não traz /tmp e o runner
+# do plugin terraform usa os.MkdirTemp (TMPDIR) nas execuções.
+RUN mkdir -p /out/empty-tmp && CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/orion-bin "$ORION_BUILD_TARGET"
+
+FROM scratch
+
+# Contratos oficiais v12: o microkernel embutido no orion-api carrega
+# ORION_CONTRACTS_DIR (default relativo "contracts/specs/v1"; sem o diretório
+# ele sobe com registro vazio e apenas avisa).
+COPY --from=builder /src/contracts /contracts
+COPY --from=builder /out/empty-tmp /tmp
+COPY --from=builder /out/orion-bin /bin/orion-bin
+
+ENV ORION_CONTRACTS_DIR=/contracts/specs/v1
+
+ENTRYPOINT ["/bin/orion-bin"]

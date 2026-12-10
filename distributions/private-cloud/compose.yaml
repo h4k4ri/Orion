@@ -1,0 +1,215 @@
+# Perfil "private-cloud" — control plane completo.
+#
+# Sobreposição sobre docker-compose.dev.yml: a base já sobe postgres, nats,
+# orion-operation e orion-node-agent; este arquivo acrescenta todos os
+# serviços orion-* restantes (api, identity, placement, compute, image,
+# network, volume, baremetal) e o provider real ZFS. Nada da base é duplicado.
+#
+# Uso:
+#   docker compose -f docker-compose.dev.yml -f distributions/private-cloud/compose.yaml up -d
+services:
+  orion-api:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-api/cmd/orion-api
+    ports:
+      - "8080:8080"
+    environment:
+      ORION_API_LISTEN_ADDR: ":8080"
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_IDENTITY_URL: "http://orion-identity:8081"
+      ORION_OPERATION_GRPC_ADDR: "orion-operation:50052"
+      ORION_COMPUTE_URL: "http://orion-compute:8083"
+      ORION_VOLUME_URL: "http://orion-volume:8087"
+      ORION_CONTRACTS_DIR: "/contracts/specs/v1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  orion-identity:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-identity/cmd/orion-identity
+    ports:
+      - "8081:8081"
+    environment:
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_IDENTITY_LISTEN_ADDR: ":8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  orion-placement:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-placement/cmd/orion-placement
+    ports:
+      - "8082:8082"
+      - "50053:50053"
+    environment:
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_PLACEMENT_LISTEN_ADDR: ":8082"
+      ORION_PLACEMENT_GRPC_ADDR: ":50053"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  orion-compute:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-compute/cmd/orion-compute
+    ports:
+      - "8083:8083"
+    environment:
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_COMPUTE_LISTEN_ADDR: ":8083"
+      ORION_OPERATION_GRPC_ADDR: "orion-operation:50052"
+      ORION_PLACEMENT_URL: "http://orion-placement:8082"
+      ORION_IMAGE_URL: "http://orion-image:8085"
+      ORION_NETWORK_URL: "http://orion-network:8086"
+      ORION_VOLUME_URL: "http://orion-volume:8087"
+      # Agentes vêm da base (node-agent) — o network/volume host agent roda em
+      # host de borda, ver docs/two-vm-install.md.
+      ORION_NODE_AGENT_URL: "http://orion-node-agent:8084"
+      ORION_NODE_AGENT_GRPC_ADDR: "orion-node-agent:50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  orion-image:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-image/cmd/orion-image
+    ports:
+      - "8085:8085"
+    environment:
+      ORION_IMAGE_LISTEN_ADDR: ":8085"
+      ORION_IMAGE_STORE_DIR: "/var/tmp/orion-image"
+    volumes:
+      - orion-image-store:/var/tmp/orion-image
+    networks:
+      - default
+      - orion
+
+  orion-network:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-network/cmd/orion-network
+    ports:
+      - "8086:8086"
+    environment:
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_NETWORK_LISTEN_ADDR: ":8086"
+      # Vazio: sobe sem OVN e responde /healthz; criar rede/sub-rede/porta
+      # exige um OVN NB DB real (ORION_NETWORK_OVN_NB_DB=tcp:...).
+      ORION_NETWORK_OVN_NB_DB: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  orion-volume:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-volume/cmd/orion-volume
+    ports:
+      - "8087:8087"
+    environment:
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_VOLUME_LISTEN_ADDR: ":8087"
+      ORION_PLACEMENT_URL: "http://orion-placement:8082"
+      # ORION_VOLUME_HOST_AGENT_URL não é definido: o volume host agent não
+      # tem Dockerfile no repo e roda em host de borda (docs/two-vm-install.md).
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  orion-baremetal:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-baremetal/cmd
+    command: ["-port", "15001"]
+    ports:
+      - "15001:15001"
+    networks:
+      - default
+      - orion
+
+  # Provider real de armazenamento (mesmo padrão de deployments/test-zfs):
+  # privileged + zfsutils-linux; exige host com módulo ZFS e pool.
+  plugin-zfs:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.zfs-plugin
+    privileged: true
+    ports:
+      - "50065:50065"
+    environment:
+      ORION_PLUGIN_ENDPOINT: ":50065"
+    volumes:
+      - zfs-pool:/tank
+    networks:
+      - default
+      - orion
+
+  # Plugins de infraestrutura não incluídos por padrão (habilite copiando o
+  # bloco para o seu overlay):
+  #   - kvm: exige `go build -tags libvirt` + headers/libvirt no host
+  #     (plugins/kvm/cmd/main.go é stub sem a tag) e socket LIBVIRT_URI;
+  #   - network: exige ovn-nbctl/ovs-vsctl (OVN/OVS) na imagem e no host;
+  #   - ceph/nfs/s3/...: exigem backend externo (docs/plugins-real-backends.md).
+
+volumes:
+  orion-image-store:
+  zfs-pool:

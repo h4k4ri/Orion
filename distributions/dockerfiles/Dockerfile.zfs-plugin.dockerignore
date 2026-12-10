@@ -1,0 +1,11 @@
+# Contexto mínimo do build do plugin ZFS (BuildKit: arquivo ao lado do
+# Dockerfile). Padrões relativos à raiz do repositório (contexto ".").
+.git
+target
+tmp
+bin
+docs
+docs-site
+deploy
+deployments
+packaging

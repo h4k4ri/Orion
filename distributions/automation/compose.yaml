@@ -1,0 +1,97 @@
+# Perfil "automation" — automação/IaC sobre o Orion.
+#
+# Sobreposição sobre docker-compose.dev.yml: postgres, nats, orion-operation e
+# orion-node-agent continuam vindo da base; este arquivo acrescenta a API v12
+# e os plugins de automação (terraform, billing, secrets).
+#
+# Uso:
+#   docker compose -f docker-compose.dev.yml -f distributions/automation/compose.yaml up -d
+services:
+  orion-api:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./services/orion-api/cmd/orion-api
+    ports:
+      - "8080:8080"
+    environment:
+      ORION_API_LISTEN_ADDR: ":8080"
+      ORION_DB_DSN: "postgres://orion:orion@postgres:5432/orion?sslmode=disable"
+      ORION_NATS_URL: "nats://nats:4222"
+      ORION_OPERATION_GRPC_ADDR: "orion-operation:50052"
+      ORION_CONTRACTS_DIR: "/contracts/specs/v1"
+      # Sem orion-identity neste perfil: rotas /v1/* exigem bearer token
+      # (ver README do perfil).
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - default
+      - orion
+
+  plugin-terraform:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./plugins/terraform/cmd/terraform
+    ports:
+      - "50067:50067"
+    environment:
+      ORION_PLUGIN_ENDPOINT: ":50067"
+      # Diretório (não termina em .json) => state.json é criado lá dentro.
+      ORION_TERRAFORM_STATE_DIR: "/var/lib/orion/terraform"
+      # Binário terraform/tofu OPCIONAL: o registro do plugin nunca exige o
+      # binário (o runner resolve o executável só na execução). Sem ele o
+      # plugin sobe normalmente e as execuções reportam o erro do runner.
+      #
+      # Se existir terraform/tofu no host, monte-o e aponte para ele:
+      #   volumes:
+      #     - /usr/local/bin/terraform:/usr/local/bin/terraform:ro
+      #   environment:
+      #     ORION_TERRAFORM_BIN: /usr/local/bin/terraform
+      # (alternativa: bake o binário na imagem do perfil.)
+      ORION_TERRAFORM_BIN: ""
+    volumes:
+      - orion-terraform-state:/var/lib/orion/terraform
+    networks:
+      - default
+      - orion
+
+  plugin-billing:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./plugins/billing/cmd/billing
+    ports:
+      - "50061:50061"
+    environment:
+      ORION_PLUGIN_ENDPOINT: ":50061"
+      # Vazio => store in-memory.
+      ORION_BILLING_DATABASE_URL: ""
+    networks:
+      - default
+      - orion
+
+  plugin-secrets:
+    build:
+      context: .
+      dockerfile: distributions/dockerfiles/Dockerfile.service
+      args:
+        ORION_BUILD_TARGET: ./plugins/secrets/cmd/secrets
+    ports:
+      - "50062:50062"
+    environment:
+      ORION_PLUGIN_ENDPOINT: ":50062"
+      # Vazio => store in-memory.
+      ORION_SECRETS_DATABASE_URL: ""
+    networks:
+      - default
+      - orion
+
+volumes:
+  orion-terraform-state:
