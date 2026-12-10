@@ -12,8 +12,20 @@ Subjects are versioned and use the form `orion.<kind>.<domain>.<resource>.<actio
 | event | `orion.event.compute.instance.failed.v1` | orion-compute |
 | event | `orion.event.network.port.created.v1` | orion-network |
 | event | `orion.event.volume.volume.created.v1` | orion-volume |
+| event | `orion.event.resource.created.v1` | orion-core (kernel) |
+| event | `orion.event.resource.updated.v1` | orion-core (kernel) |
+| event | `orion.event.resource.deleted.v1` | orion-core (kernel) |
+| event | `orion.event.operation.completed.v1` | orion-core (kernel) |
 | desired | `orion.desired.compute.<host>.v1` | orion-compute |
 | desired | `orion.desired.volume.<cell>.v1` | orion-volume |
 | dead letter | `orion.dlq.<domain>.<resource>.<action>.v1` | owning consumer |
+
+Kernel event subjects are derived, not hand-written: `core/events.SubjectFor`
+strips the `orion.io/` prefix from the event kind and wraps the remainder as
+`orion.event.<rest>.v1` (for example `orion.io/resource.created` →
+`orion.event.resource.created.v1`, `orion.io/operation.completed` →
+`orion.event.operation.completed.v1`). Contract events outside the official
+namespace follow the same derivation when they are published — billing events
+such as `orion.io/usage.recorded` become `orion.event.usage.recorded.v1`.
 
 Breaking changes create a `v2` subject; tags are never reused.
