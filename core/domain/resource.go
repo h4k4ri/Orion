@@ -172,9 +172,12 @@ type RelationshipExecution struct {
 }
 
 type ResourceDeclaration struct {
-	Kind    string          `json:"kind"`
-	Version string          `json:"version"`
-	Spec    json.RawMessage `json:"spec,omitempty"`
+	Kind    string `json:"kind"`
+	Version string `json:"version"`
+	// Capabilities carries the capability map the SDK manifest builder emits
+	// inside "implements[]" (sdk/go/plugin/manifest.go AddResource).
+	Capabilities map[string]interface{} `json:"capabilities,omitempty"`
+	Spec         json.RawMessage        `json:"spec,omitempty"`
 }
 
 type RelationshipDeclaration struct {

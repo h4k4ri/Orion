@@ -17,6 +17,7 @@ import (
 	operationclient "github.com/horizon/orion/services/orion-api/internal/adapters/operationclient"
 	volumeclient "github.com/horizon/orion/services/orion-api/internal/adapters/volumeclient"
 	"github.com/horizon/orion/services/orion-api/internal/application"
+	"github.com/horizon/orion/services/orion-api/internal/kernel"
 )
 
 func main() {
@@ -38,7 +39,22 @@ func main() {
 	defer operation.Close()
 	service := application.NewService(compute, volume, operation)
 	tokenValidator := identityclient.New(config.String("ORION_IDENTITY_URL", "http://localhost:8081"))
-	handler := httpadapter.NewHandler(logger, service, tokenValidator)
+
+	// v12 microkernel: PostgreSQL when ORION_DB_DSN is set, in-memory
+	// otherwise. Contract discovery degrades to an empty registry instead of
+	// blocking the boot.
+	k, err := kernel.New(ctx, logger)
+	if err != nil {
+		logger.Error("kernel init failed", "error", err.Error())
+		return
+	}
+	defer func() {
+		if err := k.Shutdown(context.Background()); err != nil {
+			logger.Error("kernel shutdown error", "error", err.Error())
+		}
+	}()
+
+	handler := httpadapter.NewHandler(logger, service, tokenValidator, k)
 	root := http.NewServeMux()
 	root.Handle("/metrics", obs.MetricsHandler())
 	root.Handle("/", obs.WrapHTTP(handler.Routes()))

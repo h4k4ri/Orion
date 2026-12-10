@@ -18,6 +18,7 @@ import (
 	"github.com/horizon/orion/libs/go/kit/httpx"
 	"github.com/horizon/orion/services/orion-api/internal/application"
 	"github.com/horizon/orion/services/orion-api/internal/domain"
+	"github.com/horizon/orion/services/orion-api/internal/kernel"
 	"github.com/horizon/orion/services/orion-api/internal/ports"
 )
 
@@ -29,10 +30,15 @@ type Handler struct {
 	logger         *slog.Logger
 	service        *application.Service
 	tokenValidator ports.TokenValidator
-	rateMu         sync.Mutex
-	buckets        map[string]*projectBucket
-	ratePerSecond  float64
-	rateBurst      float64
+	// kernel carries the v12 microkernel (nil on the pre-v12 construction
+	// path, in which case the generic routes are not mounted).
+	kernel *kernel.Kernel
+	// executions stores synchronous workflow executions for the v12 routes.
+	executions    *ExecutionStore
+	rateMu        sync.Mutex
+	buckets       map[string]*projectBucket
+	ratePerSecond float64
+	rateBurst     float64
 }
 
 type projectBucket struct {
@@ -40,15 +46,22 @@ type projectBucket struct {
 	last   time.Time
 }
 
-func NewHandler(logger *slog.Logger, service *application.Service, tokenValidator ports.TokenValidator) *Handler {
-	return &Handler{
+// NewHandler builds the HTTP handler. The optional variadic kernel enables
+// the generic v12 routes; existing callers keep working unchanged.
+func NewHandler(logger *slog.Logger, service *application.Service, tokenValidator ports.TokenValidator, kernels ...*kernel.Kernel) *Handler {
+	h := &Handler{
 		logger:         logger,
 		service:        service,
 		tokenValidator: tokenValidator,
+		executions:     NewExecutionStore(),
 		buckets:        make(map[string]*projectBucket),
 		ratePerSecond:  envFloat("ORION_API_RATE_LIMIT_PER_SECOND", 10),
 		rateBurst:      envFloat("ORION_API_RATE_LIMIT_BURST", 20),
 	}
+	if len(kernels) > 0 {
+		h.kernel = kernels[0]
+	}
+	return h
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -81,6 +94,12 @@ func (h *Handler) Routes() http.Handler {
 			r.Get("/{volumeID}", h.handleGetVolume)
 			r.Delete("/{volumeID}", h.handleDeleteVolume)
 		})
+		// Generic v12 API: discovery, resources, operations, services and
+		// workflows on the microkernel. Mounted only when the handler was
+		// built with a kernel.
+		if h.kernel != nil {
+			h.mountV12(r)
+		}
 	})
 
 	return r
@@ -223,8 +242,35 @@ func (h *Handler) handleGetOperation(w http.ResponseWriter, r *http.Request) {
 		apierror.Write(w, http.StatusUnauthorized, "missing_actor", "missing actor context")
 		return
 	}
-	operation, err := h.service.GetOperation(r.Context(), actor, chi.URLParam(r, "operationID"))
+	operationID := chi.URLParam(r, "operationID")
+
+	// v12: when the kernel is configured the core operation store is the
+	// source of truth. The pre-v12 gRPC operation service is only consulted
+	// for operations the core does not know (v11 server/volume operations),
+	// and any failure there means the core does not have the operation
+	// either: the API reports 404 instead of leaking a backend outage.
+	if h.kernel != nil {
+		operation, err := h.kernel.OperationService.GetOperation(r.Context(), operationID)
+		if err == nil {
+			if actor.Scope.Type == authn.ScopeTypeProject && operation.ProjectID != "" && operation.ProjectID != actor.Scope.ProjectID {
+				apierror.Write(w, http.StatusForbidden, "forbidden", "forbidden")
+				return
+			}
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"operation": operation})
+			return
+		}
+		if !kernel.IsNotFound(err) {
+			h.logger.Warn("core operation lookup failed, falling back to legacy store",
+				"operationId", operationID, "error", err.Error())
+		}
+	}
+
+	operation, err := h.service.GetOperation(r.Context(), actor, operationID)
 	if err != nil {
+		if h.kernel != nil {
+			apierror.Write(w, http.StatusNotFound, "operation_not_found", "operation not found")
+			return
+		}
 		h.writeServiceError(w, err)
 		return
 	}
