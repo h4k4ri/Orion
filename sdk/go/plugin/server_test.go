@@ -120,3 +120,27 @@ func TestExecutorServerDispatchesByContractVersion(t *testing.T) {
 		t.Fatalf("expected the v2 handler, got %#v", response.Result.AsMap())
 	}
 }
+
+func TestExecutorServerInvokesWorkflowHandler(t *testing.T) {
+	p := New(Config{ID: "test", Name: "Test", Version: "v1"})
+	if err := p.Workflow("orion.io/automation.stack", "v1").
+		Handle("apply", func(context.Context, *WorkflowRequest) (*WorkflowResponse, error) {
+			return &WorkflowResponse{Success: true, Result: []byte(`{"execution":"exec-1"}`)}, nil
+		}).Register(); err != nil {
+		t.Fatalf("register workflow: %v", err)
+	}
+
+	s := NewServer(p, "127.0.0.1:0")
+	server := &executorServer{plugin: p, parent: s}
+	requestPayload, _ := structpb.NewStruct(map[string]interface{}{"stack": "demo"})
+	response, err := server.Invoke(context.Background(), &v1.InvokeRequest{
+		RequestId: "req-6", Resource: "orion.io/automation.stack", ResourceVersion: "v1",
+		Operation: "apply", Payload: requestPayload,
+	})
+	if err != nil || !response.Success {
+		t.Fatalf("workflow invoke failed: err=%v response=%v", err, response)
+	}
+	if response.Result.AsMap()["execution"] != "exec-1" {
+		t.Fatalf("unexpected workflow result: %#v", response.Result.AsMap())
+	}
+}

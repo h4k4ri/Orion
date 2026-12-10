@@ -211,6 +211,23 @@ func (e *executorServer) Invoke(ctx context.Context, req *v1.InvokeRequest) (*v1
 		}
 	}
 
+	if handler, err := e.plugin.GetWorkflowHandler(req.Resource, req.ResourceVersion); err == nil {
+		if operation, ok := handler.Ops[req.Operation]; ok {
+			request := &WorkflowRequest{
+				RequestID: req.RequestId, ProviderID: req.ProviderId,
+				Workflow: handler.Kind, Version: handler.Version, Operation: req.Operation,
+				Payload: payload, Metadata: req.Metadata,
+			}
+			var resp *WorkflowResponse
+			callErr := e.callWithRetry(ctx, func() error {
+				var err error
+				resp, err = operation(ctx, request)
+				return err
+			})
+			return workflowResponse(req.RequestId, resp, callErr), nil
+		}
+	}
+
 	return &v1.InvokeResponse{RequestId: req.RequestId, Error: protocolError("NOT_SUPPORTED", fmt.Sprintf("operation %s is not supported for %s", req.Operation, req.Resource))}, nil
 }
 
@@ -226,12 +243,12 @@ func (e *executorServer) InvokeAsync(ctx context.Context, req *v1.InvokeRequest)
 		id = fmt.Sprintf("operation-%d", time.Now().UnixNano())
 	}
 
-	operationCtx, cancel := context.WithCancel(context.Background())
 	e.parent.mu.Lock()
 	if existing, ok := e.parent.operations[id]; ok {
 		e.parent.mu.Unlock()
 		return proto.Clone(existing).(*v1.OperationStatus), nil
 	}
+	operationCtx, cancel := context.WithCancel(context.Background())
 	operation := &v1.OperationStatus{
 		OperationId: id, State: v1.OperationState_OPERATION_STATE_RUNNING,
 		Resource: req.Resource, ResourceVersion: req.ResourceVersion, OperationName: req.Operation,
@@ -328,6 +345,16 @@ func relationshipResponse(requestID string, resp *RelationshipResponse, callErr 
 }
 
 func serviceResponse(requestID string, resp *ServiceResponse, callErr error) *v1.InvokeResponse {
+	if callErr != nil {
+		return &v1.InvokeResponse{RequestId: requestID, Error: protocolError("INTERNAL", callErr.Error())}
+	}
+	if resp == nil {
+		return &v1.InvokeResponse{RequestId: requestID, Error: protocolError("INVALID_RESPONSE", "handler returned nil response")}
+	}
+	return &v1.InvokeResponse{RequestId: requestID, Success: resp.Success, Result: mustStruct(resp.Result), Error: toProtoError(resp.Error)}
+}
+
+func workflowResponse(requestID string, resp *WorkflowResponse, callErr error) *v1.InvokeResponse {
 	if callErr != nil {
 		return &v1.InvokeResponse{RequestId: requestID, Error: protocolError("INTERNAL", callErr.Error())}
 	}
