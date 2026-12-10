@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/horizon/orion/core/domain"
+	"github.com/horizon/orion/core/events"
 	"github.com/horizon/orion/core/ports"
 	"github.com/horizon/orion/core/runtime"
 	operationservice "github.com/horizon/orion/core/services/operation"
@@ -18,6 +20,9 @@ type ResourceService struct {
 	providerRepo   ports.ProviderRepository
 	runtime        *runtime.ResourceRuntime
 	operations     *operationservice.OperationService
+	// events enqueues durable events on the outbox; optional (nil-safe), so
+	// callers that do not configure it keep working unchanged.
+	events *events.Emitter
 }
 
 func NewResourceService(
@@ -25,12 +30,41 @@ func NewResourceService(
 	providerRepo ports.ProviderRepository,
 	rt *runtime.ResourceRuntime,
 	operations *operationservice.OperationService,
+	emitters ...*events.Emitter,
 ) *ResourceService {
-	return &ResourceService{
+	svc := &ResourceService{
 		resourceRepo: resourceRepo,
 		providerRepo: providerRepo,
 		runtime:     rt,
 		operations:  operations,
+	}
+	if len(emitters) > 0 {
+		svc.events = emitters[0]
+	}
+	return svc
+}
+
+// emitStateChange enqueues eventType for res after the change was persisted.
+// correlationID carries the request Idempotency-Key when there is one.
+// Errors are logged instead of returned: the state change is already durable
+// and failing the request afterwards would report a false negative to the
+// caller. A nil emitter makes this a no-op.
+func (s *ResourceService) emitStateChange(ctx context.Context, eventType string, res *domain.Resource, correlationID string) {
+	if s.events == nil || res == nil {
+		return
+	}
+	ev, err := events.NewWithData(eventType, events.SourceCore, res.TenantID, res.ProjectID, res.ID, correlationID, map[string]any{
+		"kind":       res.Kind,
+		"providerId": res.ProviderID,
+		"state":      string(res.State),
+		"generation": res.Generation,
+	})
+	if err != nil {
+		log.Printf("resource %s: build %s event: %v", res.ID, eventType, err)
+		return
+	}
+	if err := s.events.Enqueue(ctx, ev); err != nil {
+		log.Printf("resource %s: enqueue %s event: %v", res.ID, eventType, err)
 	}
 }
 
@@ -96,6 +130,11 @@ func (s *ResourceService) CreateResource(ctx context.Context, req *CreateResourc
 		return nil, fmt.Errorf("failed to create resource: %w", err)
 	}
 
+	// The provisioning itself runs asynchronously in ResourceRuntime, so the
+	// durable resource.created for the initial (PENDING) state is emitted on
+	// this synchronous path, right after the resource is persisted.
+	s.emitStateChange(ctx, events.KindResourceCreated, resource, req.IdempotencyKey)
+
 	// Record the operation synchronously so a retried request with the same
 	// Idempotency-Key resolves to this resource even before the asynchronous
 	// invocation finishes. ResourceRuntime reuses the same key and will not
@@ -149,6 +188,8 @@ func (s *ResourceService) DeleteResource(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to update resource state: %w", err)
 	}
 
+	s.emitStateChange(ctx, events.KindResourceDeleted, resource, "")
+
 	return s.runtime.StartResource(ctx, resource.ID, "delete", nil, "")
 }
 
@@ -182,6 +223,8 @@ func (s *ResourceService) UpdateResource(ctx context.Context, id string, desired
 	if err := s.resourceRepo.Update(ctx, resource); err != nil {
 		return nil, fmt.Errorf("failed to update resource: %w", err)
 	}
+
+	s.emitStateChange(ctx, events.KindResourceUpdated, resource, "")
 
 	if err := s.runtime.StartResource(ctx, resource.ID, "update", desiredSpec, ""); err != nil {
 		return nil, fmt.Errorf("failed to start update operation: %w", err)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/horizon/orion/core/domain"
+	"github.com/horizon/orion/core/events"
 	"github.com/horizon/orion/core/runtime"
 	operationservice "github.com/horizon/orion/core/services/operation"
 )
@@ -232,5 +233,104 @@ func TestCreateResourceIdempotencyKeyReturnsSameResource(t *testing.T) {
 	}
 	if got := resRepo.count(); got != 1 {
 		t.Fatalf("expected a single resource, got %d", got)
+	}
+}
+
+// TestCreateResourceEmitsCreatedEvent proves the synchronous create path
+// enqueues a durable resource.created carrying the initial state and the
+// request Idempotency-Key as correlationId (the provisioning itself is
+// asynchronous in ResourceRuntime).
+func TestCreateResourceEmitsCreatedEvent(t *testing.T) {
+	ctx := context.Background()
+	resRepo := newMemoryResourceRepo()
+	provRepo := &memoryProviderRepo{}
+	opRepo := newMemoryOperationRepo()
+	opSvc := operationservice.NewOperationService(opRepo, resRepo)
+	outbox := events.NewMemoryOutbox()
+	emitter := events.NewEmitter(outbox)
+	rt := runtime.NewResourceRuntime(resRepo, succeedingOperator{}, opSvc, emitter)
+	svc := NewResourceService(resRepo, provRepo, rt, opSvc, emitter)
+
+	if _, err := svc.CreateResource(ctx, &CreateResourceRequest{
+		TenantID:       "tenant-1",
+		ProjectID:      "project-1",
+		Kind:           "orion.io/storage.volume",
+		Version:        "v1",
+		ProviderID:     "prov-1",
+		DesiredSpec:    []byte(`{"size":10}`),
+		IdempotencyKey: "create-emit-01",
+	}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	entries, err := outbox.ClaimPending(ctx, 20)
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	found := false
+	for _, entry := range entries {
+		if entry.Event.Type != events.KindResourceCreated || entry.Event.CorrelationID != "create-emit-01" {
+			continue
+		}
+		var data map[string]any
+		if err := json.Unmarshal(entry.Event.Data, &data); err != nil {
+			t.Fatalf("resource.created data: %v", err)
+		}
+		// The synchronous event records the initial state; the asynchronous
+		// provisioning emits a second, distinct event when it finishes.
+		if data["state"] == "PENDING" && data["kind"] == "orion.io/storage.volume" && data["providerId"] == "prov-1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("resource.created with initial state PENDING and correlationId create-emit-01 not enqueued; got %d entries", len(entries))
+	}
+}
+
+// TestDeleteResourceEmitsDeletedEvent proves the synchronous delete path
+// enqueues resource.deleted right after the DELETING state is persisted.
+func TestDeleteResourceEmitsDeletedEvent(t *testing.T) {
+	ctx := context.Background()
+	resRepo := newMemoryResourceRepo()
+	provRepo := &memoryProviderRepo{}
+	opRepo := newMemoryOperationRepo()
+	opSvc := operationservice.NewOperationService(opRepo, resRepo)
+	outbox := events.NewMemoryOutbox()
+	emitter := events.NewEmitter(outbox)
+	rt := runtime.NewResourceRuntime(resRepo, succeedingOperator{}, opSvc, emitter)
+	svc := NewResourceService(resRepo, provRepo, rt, opSvc, emitter)
+
+	if err := resRepo.Create(ctx, &domain.Resource{
+		ID: "orion-del-1", TenantID: "tenant-1", ProjectID: "project-1",
+		Kind: "orion.io/storage.volume", Version: "v1", ProviderID: "prov-1",
+		State: domain.ResourceStateAvailable, Generation: 1,
+	}); err != nil {
+		t.Fatalf("seed resource: %v", err)
+	}
+
+	if err := svc.DeleteResource(ctx, "orion-del-1"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	entries, err := outbox.ClaimPending(ctx, 20)
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	found := false
+	for _, entry := range entries {
+		if entry.Event.Type != events.KindResourceDeleted || entry.Event.ResourceID != "orion-del-1" {
+			continue
+		}
+		var data map[string]any
+		if err := json.Unmarshal(entry.Event.Data, &data); err != nil {
+			t.Fatalf("resource.deleted data: %v", err)
+		}
+		// The synchronous event reflects the persisted DELETING state.
+		if data["state"] == string(domain.ResourceStateDeleting) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("resource.deleted with state DELETING not enqueued; got %d entries", len(entries))
 	}
 }

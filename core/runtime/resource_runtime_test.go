@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/horizon/orion/core/domain"
+	"github.com/horizon/orion/core/events"
 	operationservice "github.com/horizon/orion/core/services/operation"
 )
 
@@ -234,5 +235,113 @@ func TestStartResourceRecordsFailure(t *testing.T) {
 	}
 	if res.State != domain.ResourceStateError {
 		t.Fatalf("expected ERROR after failed create, got %s", res.State)
+	}
+}
+
+// entryOfType returns the first pending outbox entry of the given type.
+func entryOfType(t *testing.T, outbox *events.MemoryOutbox, eventType string) *events.Event {
+	t.Helper()
+	entries, err := outbox.ClaimPending(context.Background(), 32)
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Event.Type == eventType {
+			return entry.Event
+		}
+	}
+	return nil
+}
+
+// TestRunResourceOperationEmitsLifecycleEvents proves the runtime emits
+// operation.completed (success and failure) plus resource.created on a
+// successful create, all through the outbox with the derived NATS subject.
+func TestRunResourceOperationEmitsLifecycleEvents(t *testing.T) {
+	ctx := context.Background()
+	resRepo := newMemoryResourceRepo()
+	_ = resRepo.Create(ctx, &domain.Resource{
+		ID: "orion-3", ProviderID: "prov-1", Kind: "orion.io/storage.volume",
+		Version: "v1", State: domain.ResourceStatePending,
+		TenantID: "tenant-1", ProjectID: "project-1",
+	})
+	opRepo := newMemoryOperationRepo()
+	opSvc := operationservice.NewOperationService(opRepo, resRepo)
+	outbox := events.NewMemoryOutbox()
+	rt := NewResourceRuntime(resRepo, scriptedOperator{}, opSvc, events.NewEmitter(outbox))
+
+	if err := rt.StartResource(ctx, "orion-3", "create", []byte(`{"size":10}`), ""); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+
+	waitFor(t, func() bool {
+		return entryOfType(t, outbox, events.KindOperationCompleted) != nil
+	}, "operation.completed was never enqueued")
+
+	completed := entryOfType(t, outbox, events.KindOperationCompleted)
+	if completed == nil {
+		t.Fatal("operation.completed missing")
+	}
+	if completed.Source != events.SourceCore || completed.Version != events.Version {
+		t.Fatalf("envelope context wrong: %+v", completed)
+	}
+	if completed.CorrelationID != "orion-3:create" {
+		t.Fatalf("correlationId = %q, want the derived operation key", completed.CorrelationID)
+	}
+	var completedData map[string]any
+	if err := json.Unmarshal(completed.Data, &completedData); err != nil {
+		t.Fatalf("operation.completed data: %v", err)
+	}
+	if completedData["state"] != "succeeded" || completedData["operationId"] == "" || completedData["operationId"] == nil {
+		t.Fatalf("operation.completed data = %v, want operationId + state succeeded", completedData)
+	}
+
+	created := entryOfType(t, outbox, events.KindResourceCreated)
+	if created == nil {
+		t.Fatal("resource.created was never enqueued on successful create")
+	}
+	var createdData map[string]any
+	if err := json.Unmarshal(created.Data, &createdData); err != nil {
+		t.Fatalf("resource.created data: %v", err)
+	}
+	if createdData["state"] != string(domain.ResourceStateAvailable) {
+		t.Fatalf("resource.created state = %v, want AVAILABLE", createdData["state"])
+	}
+	if got := events.SubjectFor(events.KindOperationCompleted); got != "orion.event.operation.completed.v1" {
+		t.Fatalf("unexpected subject derivation: %s", got)
+	}
+}
+
+// TestRunResourceOperationEmitsFailureEvent proves a failing invocation still
+// terminates with operation.completed carrying state failed.
+func TestRunResourceOperationEmitsFailureEvent(t *testing.T) {
+	ctx := context.Background()
+	resRepo := newMemoryResourceRepo()
+	_ = resRepo.Create(ctx, &domain.Resource{
+		ID: "orion-4", ProviderID: "prov-1", Kind: "orion.io/storage.volume",
+		Version: "v1", State: domain.ResourceStatePending,
+	})
+	opRepo := newMemoryOperationRepo()
+	opSvc := operationservice.NewOperationService(opRepo, resRepo)
+	outbox := events.NewMemoryOutbox()
+	rt := NewResourceRuntime(resRepo, scriptedOperator{err: fmt.Errorf("plugin unreachable")}, opSvc, events.NewEmitter(outbox))
+
+	if err := rt.StartResource(ctx, "orion-4", "create", nil, ""); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+
+	waitFor(t, func() bool {
+		return entryOfType(t, outbox, events.KindOperationCompleted) != nil
+	}, "operation.completed was never enqueued for the failed run")
+
+	completed := entryOfType(t, outbox, events.KindOperationCompleted)
+	var data map[string]any
+	if err := json.Unmarshal(completed.Data, &data); err != nil {
+		t.Fatalf("operation.completed data: %v", err)
+	}
+	if data["state"] != "failed" {
+		t.Fatalf("state = %v, want failed", data["state"])
+	}
+	if data["error"] == nil || data["error"] == "" {
+		t.Fatalf("failed operation.completed must carry the error, got %v", data)
 	}
 }
