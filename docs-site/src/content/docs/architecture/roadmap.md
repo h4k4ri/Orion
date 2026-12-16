@@ -24,4 +24,4 @@ hospedados nele.
 ![Roadmap geral de releases da Orion Cloud](/assets/orion-cloud-roadmap.svg)
 
 O detalhamento completo está em
-[`docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md`](https://github.com/h4k4ri/Orion/blob/main/docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md).
+[`docs/plans/ORI-PLAN-0005-v0.2-EL-PROD.md`](https://github.com/h4k4ri/Orion/blob/main/docs/plans/ORI-PLAN-0005-v0.2-EL-PROD.md).

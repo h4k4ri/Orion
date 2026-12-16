@@ -123,7 +123,7 @@ docs/
 | `ORI-PLAN-0002` | Orion — Implementation Roadmap v12 | v12.0 | EL | ARQ | [`plans/ORI-PLAN-0002-v12.0-EL-ARQ.md`](plans/ORI-PLAN-0002-v12.0-EL-ARQ.md) |
 | `ORI-PLAN-0003` | Orion — Plano de Consolidação Arquitetural | v1.0 | EL | ARQ | [`plans/ORI-PLAN-0003-v1.0-EL-ARQ.md`](plans/ORI-PLAN-0003-v1.0-EL-ARQ.md) |
 | `ORI-PLAN-0004` | Plano de Execução Inicial | v1.0 | EL | ARQ | [`plans/ORI-PLAN-0004-v1.0-EL-ARQ.md`](plans/ORI-PLAN-0004-v1.0-EL-ARQ.md) |
-| `ORI-PLAN-0005` | Roadmap Geral da Plataforma Orion Cloud | v0.1 | EL | PROD | [`plans/ORI-PLAN-0005-v0.1-EL-PROD.md`](plans/ORI-PLAN-0005-v0.1-EL-PROD.md) |
+| `ORI-PLAN-0005` | Orion Cloud — Roadmap de paridade funcional com o GCE | v0.2 | EL | PROD | [`plans/ORI-PLAN-0005-v0.2-EL-PROD.md`](plans/ORI-PLAN-0005-v0.2-EL-PROD.md) |
 | `ORI-SPEC-0001` | Modelo de integração Orion ↔ minicp | v1.0 | AP | ARQ | [`specs/ORI-SPEC-0001-v1.0-AP-ARQ.md`](specs/ORI-SPEC-0001-v1.0-AP-ARQ.md) |
 | `ORI-SPEC-0002` | Orion Plugin System | v12.0 | CG | ARQ | [`specs/ORI-SPEC-0002-v12.0-CG-ARQ.md`](specs/ORI-SPEC-0002-v12.0-CG-ARQ.md) |
 | `ORI-REF-0001` | Orion NATS subject catalog | v1.0 | AP | API | [`refs/ORI-REF-0001-v1.0-AP-API.md`](refs/ORI-REF-0001-v1.0-AP-API.md) |

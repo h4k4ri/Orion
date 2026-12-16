@@ -16,7 +16,7 @@ Checklist das 6 fases do plano v12, marcado com **evidência verificável**
 
 Convenções: `[x]` concluído · `[~]` parcial · `[ ]` não iniciado/bloqueado · `[-]` cancelado/removido.
 
-> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
+> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.2-EL-PROD.md).
 
 Documentos relacionados: [`plugin-system-architecture.md`](../specs/ORI-SPEC-0002-v12.0-CG-ARQ.md)
 (v12.0), [`nats-subjects.md`](../refs/ORI-REF-0001-v1.0-AP-API.md), e o roadmap anterior
@@ -194,7 +194,7 @@ como "23 testes" conforme o commit `ffd4907` (17 funções `func Test` hoje).
   pela direção Orion Cloud nativa: o Orion não terá provider GCP, não precisará
   de compatibilidade com `gcloud` nem camada de compatibilidade com a API REST
   do Google. Testes de nuvem passam a ser E2E em infraestrutura Orion própria
-  (ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md)).
+  (ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.2-EL-PROD.md)).
 
 ## Fase 6 — Distribuição e documentação (2 itens)
 
@@ -228,7 +228,7 @@ O que ficou de fora do plano v12:
   existe (`ffd4907` deixa isso explícito no código).
 - **Testes end-to-end em infraestrutura própria Orion** — substituem os testes
   `gcloud`/`terraform google` cancelados no item 29; ver
-  [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
+  [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.2-EL-PROD.md).
 - **Relações expostas na API** (`/v1/relationships`), import e discover de
   recursos não gerenciados — ver a seção *Roadmap PoC — status em v12* de
   [`plugin-system-architecture.md`](../specs/ORI-SPEC-0002-v12.0-CG-ARQ.md).

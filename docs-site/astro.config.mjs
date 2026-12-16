@@ -5,8 +5,13 @@ export default defineConfig({
   site: 'http://localhost:4321',
   integrations: [
     starlight({
-      title: 'Orion',
-      description: 'Documentacao da cloud federada Orion.',
+      title: 'Orion Cloud',
+      description: 'Infraestrutura cloud própria, extensível e soberana.',
+      logo: {
+        src: './src/assets/orion-icon.svg',
+        alt: 'Orion Cloud',
+      },
+      favicon: '/orion-icon.svg',
       social: [
         {
           icon: 'github',

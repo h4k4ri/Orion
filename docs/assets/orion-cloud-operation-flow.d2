@@ -1,0 +1,22 @@
+direction: right
+
+classes: {
+  step: {style: {fill: "#FFFFFF"; stroke: "#2563EB"; border-radius: 12; stroke-width: 2}}
+  decision: {style: {fill: "#F1F5F9"; stroke: "#0369A1"; border-radius: 12; stroke-width: 2}}
+  event: {style: {fill: "#FFFFFF"; stroke: "#047857"; border-radius: 12; stroke-width: 2}}
+  state: {style: {fill: "#FFFFFF"; stroke: "#7C3AED"; border-radius: 12; stroke-width: 2}}
+}
+
+request: "Requisição autorizada" {class: step}
+validate: "Validar contrato e política" {class: step}
+persist: "Persistir intenção e operação\n(outbox / estado)" {class: state}
+reserve: "Reservar capacidade\n(placement / quota)" {class: step}
+workflow: "Workflow / controlador" {class: step}
+backend: "Plugin / agente" {class: step}
+observed: "Estado observado" {class: state}
+converged: "Convergiu?" {class: decision; shape: diamond}
+complete: "Concluir e emitir evento" {class: event}
+
+request -> validate -> persist -> reserve -> workflow -> backend -> observed -> converged
+converged -> complete: sim
+converged -> workflow: não / reconcile

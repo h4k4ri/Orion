@@ -1,0 +1,22 @@
+direction: down
+
+classes: {
+  input: {style: {fill: "#F1F5F9"; stroke: "#64748B"; border-radius: 12; stroke-width: 2}}
+  controller: {style: {fill: "#FFFFFF"; stroke: "#2563EB"; border-radius: 12; stroke-width: 2}}
+  vm: {style: {fill: "#FFFFFF"; stroke: "#047857"; border-radius: 12; stroke-width: 2}}
+  action: {style: {fill: "#FFFFFF"; stroke: "#BE123C"; border-radius: 12; stroke-width: 2}}
+}
+
+template: "Instance Template versionado" {class: input}
+autoscaler: "Autoscaler\n(target size)" {class: input}
+health: "Health checks\n(estado observado)" {class: input}
+placement: "Placement + quotas\n(reservas atômicas)" {class: input}
+controller: "Managed Instance Group Controller" {class: controller}
+rolling: "Rolling update · Autohealing\nStateful · Scale-in protection" {class: action}
+
+template -> controller
+autoscaler -> controller
+health -> controller
+placement <-> controller: reserva / libera
+controller -> rolling
+rolling -> rolling

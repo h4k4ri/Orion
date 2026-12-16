@@ -11,7 +11,7 @@ atualizado_em: 2026-12-16
 
 # Orion — Plano de Consolidação Arquitetural
 
-> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
+> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.2-EL-PROD.md).
 
 Documento vivo. Cada fase entrega algo executável e mantém a regra central:
 
