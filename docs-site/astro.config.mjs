@@ -8,10 +8,10 @@ export default defineConfig({
       title: 'Orion Cloud',
       description: 'Infraestrutura cloud própria, extensível e soberana.',
       logo: {
-        src: './src/assets/orion-icon.svg',
+        src: './src/assets/orion-icon.png',
         alt: 'Orion Cloud',
       },
-      favicon: '/orion-icon.svg',
+      favicon: '/orion-icon.png',
       social: [
         {
           icon: 'github',

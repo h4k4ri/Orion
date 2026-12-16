@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/orion-icon.svg" alt="Orion icon" width="128" height="128">
+  <img src="docs/assets/orion-icon.png" alt="Orion icon" width="128" height="128">
 </p>
 
 # Orion Cloud
