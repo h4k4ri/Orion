@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/horizon/orion/libs/go/kit/authn"
@@ -19,9 +20,17 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+type queryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+var _ queryer = (*pgxpool.Pool)(nil)
+
 // Store is the PostgreSQL implementation of ports.Store.
 type Store struct {
-	pool   *pgxpool.Pool
+	pool   queryer
 	schema string
 }
 

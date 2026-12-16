@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"golang.org/x/term"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -67,18 +68,24 @@ type authLoginCmd struct {
 }
 
 func (c *authLoginCmd) Run(client *Client) error {
+	return c.login(client, os.Stdin, os.Stdout, os.Stderr, func() ([]byte, error) {
+		return term.ReadPassword(int(os.Stdin.Fd()))
+	})
+}
+
+func (c *authLoginCmd) login(client *Client, stdin io.Reader, stdout, stderr io.Writer, readPassword func() ([]byte, error)) error {
 	username := c.Username
-	fmt.Printf("Username [%s]: ", username)
+	fmt.Fprintf(stdout, "Username [%s]: ", username)
 	var input string
-	if _, err := fmt.Fscanln(os.Stdin, &input); err == nil {
+	if _, err := fmt.Fscanln(stdin, &input); err == nil {
 		if strings.TrimSpace(input) != "" {
 			username = strings.TrimSpace(input)
 		}
 	}
 
-	fmt.Print("Password: ")
-	passBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
-	fmt.Println()
+	fmt.Fprint(stdout, "Password: ")
+	passBytes, err := readPassword()
+	fmt.Fprintln(stdout)
 	if err != nil {
 		return err
 	}
@@ -92,15 +99,15 @@ func (c *authLoginCmd) Run(client *Client) error {
 		return err
 	}
 	if len(projects) == 0 {
-		fmt.Println("no projects available for this user")
+		fmt.Fprintln(stdout, "no projects available for this user")
 		return nil
 	}
 	for i, p := range projects {
-		fmt.Printf("%d) %s (%s)\n", i+1, p.Name, p.ID)
+		fmt.Fprintf(stdout, "%d) %s (%s)\n", i+1, p.Name, p.ID)
 	}
 	var sel int
-	fmt.Printf("Select project number [1]: ")
-	if _, err := fmt.Fscanln(os.Stdin, &sel); err != nil || sel < 1 || sel > len(projects) {
+	fmt.Fprintf(stdout, "Select project number [1]: ")
+	if _, err := fmt.Fscanln(stdin, &sel); err != nil || sel < 1 || sel > len(projects) {
 		sel = 1
 	}
 	chosen := projects[sel-1]
@@ -115,12 +122,12 @@ func (c *authLoginCmd) Run(client *Client) error {
 	}
 
 	if err := saveCredentials(savedCredentials{Token: token.Value, ProjectID: chosen.ID}); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: failed to save credentials: %v\n", err)
+		fmt.Fprintf(stderr, "warning: failed to save credentials: %v\n", err)
 	} else {
-		fmt.Println("Saved credentials to config.")
+		fmt.Fprintln(stdout, "Saved credentials to config.")
 	}
 
-	fmt.Println("Login successful. Token saved.")
+	fmt.Fprintln(stdout, "Login successful. Token saved.")
 	return nil
 }
 

@@ -26,6 +26,8 @@ var (
 
 const maxUploadBytes int64 = 20 << 30
 
+type fetchFunc func(string) (*http.Response, error)
+
 var tracer = otel.Tracer("github.com/horizon/orion/services/orion-image")
 
 const (
@@ -41,6 +43,10 @@ type Service struct {
 }
 
 func NewService(storeDir string) (*Service, error) {
+	return newService(storeDir, http.Get)
+}
+
+func newService(storeDir string, fetch fetchFunc) (*Service, error) {
 	if err := os.MkdirAll(storeDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -48,7 +54,7 @@ func NewService(storeDir string) (*Service, error) {
 		return nil, err
 	}
 
-	img, err := ensureCirros(storeDir)
+	img, err := ensureCirros(storeDir, fetch)
 	if err != nil {
 		return nil, err
 	}
@@ -197,17 +203,17 @@ func (s *Service) DeleteImage(ctx context.Context, imageID string) error {
 	return nil
 }
 
-func ensureCirros(storeDir string) (image.Image, error) {
+func ensureCirros(storeDir string, fetch fetchFunc) (image.Image, error) {
 	imageURL := cirrosBaseURL + cirrosFileName
 	checksumURL := cirrosBaseURL + "SHA256SUMS"
 	targetPath := filepath.Join(storeDir, cirrosFileName)
 
-	expectedChecksum, err := fetchExpectedChecksum(checksumURL, cirrosFileName)
+	expectedChecksum, err := fetchExpectedChecksum(fetch, checksumURL, cirrosFileName)
 	if err != nil {
 		return image.Image{}, err
 	}
 
-	if err := ensureDownloaded(targetPath, imageURL, expectedChecksum); err != nil {
+	if err := ensureDownloaded(targetPath, imageURL, expectedChecksum, fetch); err != nil {
 		return image.Image{}, err
 	}
 
@@ -231,8 +237,8 @@ func ensureCirros(storeDir string) (image.Image, error) {
 	}, nil
 }
 
-func fetchExpectedChecksum(url, fileName string) (string, error) {
-	resp, err := http.Get(url)
+func fetchExpectedChecksum(fetch fetchFunc, url, fileName string) (string, error) {
+	resp, err := fetch(url)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +263,7 @@ func fetchExpectedChecksum(url, fileName string) (string, error) {
 	return "", fmt.Errorf("checksum for %s not found", fileName)
 }
 
-func ensureDownloaded(targetPath, sourceURL, expectedChecksum string) error {
+func ensureDownloaded(targetPath, sourceURL, expectedChecksum string, fetch fetchFunc) error {
 	if _, err := os.Stat(targetPath); err == nil {
 		actual, err := sha256File(targetPath)
 		if err == nil && actual == expectedChecksum {
@@ -272,7 +278,7 @@ func ensureDownloaded(targetPath, sourceURL, expectedChecksum string) error {
 	}
 	defer out.Close()
 
-	resp, err := http.Get(sourceURL)
+	resp, err := fetch(sourceURL)
 	if err != nil {
 		return err
 	}

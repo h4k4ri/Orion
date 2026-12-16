@@ -35,13 +35,22 @@ type baremetalServer struct {
 func main() {
 	flag.Parse()
 
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+
+	if err := serve(*port, sigCh, nil); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func serve(port int, stop <-chan os.Signal, ready chan<- struct{}) error {
 	registry := node.NewInMemoryRegistry()
 	providerReg := &inMemoryProviderRegistry{providers: make(map[string]*domain.Provider)}
 	executor := runtime.NewMultiNodePluginExecutor(registry, providerReg)
 
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
-		log.Fatalf("Failed to listen: %v", err)
+		return fmt.Errorf("Failed to listen: %v", err)
 	}
 
 	s := grpc.NewServer()
@@ -51,20 +60,21 @@ func main() {
 		providerReg:  providerReg,
 	})
 
-	log.Printf("orion-baremetal listening on :%d", *port)
-
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	log.Printf("orion-baremetal listening on :%d", port)
+	if ready != nil {
+		close(ready)
+	}
 
 	go func() {
-		<-sigCh
+		<-stop
 		log.Println("Shutting down baremetal service...")
 		s.GracefulStop()
 	}()
 
 	if err := s.Serve(ln); err != nil {
-		log.Fatalf("Serve failed: %v", err)
+		return fmt.Errorf("Serve failed: %v", err)
 	}
+	return nil
 }
 
 type inMemoryProviderRegistry struct {

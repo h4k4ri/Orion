@@ -38,11 +38,22 @@ var (
 	ErrQuotaExceeded             = ports.ErrQuotaExceeded
 )
 
+type CommandPublisher interface {
+	PublishInstanceCreate(ctx context.Context, msgID, operationID, requestID string, payload natsadapter.BuildInstancePayload) error
+	PublishDesiredState(ctx context.Context, hostID string, generation int64, instance *natsadapter.DesiredInstance, deleted string) error
+}
+
+type OperationClient interface {
+	CreateOperation(ctx context.Context, req operationclient.CreateOperationRequest) (operationclient.OperationResponse, error)
+	TransitionOperation(ctx context.Context, id, state, step string, payload []byte) error
+	FailOperation(ctx context.Context, id, message string) error
+}
+
 type Service struct {
 	store        ports.Store
 	publisher    events.Publisher
-	cmdPublisher *natsadapter.CommandPublisher
-	opClient     *operationclient.Client
+	cmdPublisher CommandPublisher
+	opClient     OperationClient
 	images       ports.ImageResolver
 	networks     ports.NetworkAllocator
 	volumes      ports.VolumeManager
@@ -55,8 +66,8 @@ var tracer = otel.Tracer("github.com/horizon/orion/services/orion-compute")
 func NewService(
 	store ports.Store,
 	publisher events.Publisher,
-	cmdPublisher *natsadapter.CommandPublisher,
-	opClient *operationclient.Client,
+	cmdPublisher CommandPublisher,
+	opClient OperationClient,
 	images ports.ImageResolver,
 	networks ports.NetworkAllocator,
 	volumes ports.VolumeManager,

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -24,10 +26,15 @@ func main() {
 	logger := logging.New("orion-api")
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if err := run(ctx, logger); err != nil {
+		logger.Error("orion-api failed", "error", err.Error())
+	}
+}
+
+func run(ctx context.Context, logger *slog.Logger) error {
 	obs, err := observability.New(ctx, "orion-api")
 	if err != nil {
-		logger.Error("observability init failed", "error", err.Error())
-		return
+		return fmt.Errorf("observability init: %w", err)
 	}
 	defer func() {
 		_ = obs.Shutdown(context.Background())
@@ -42,8 +49,7 @@ func main() {
 
 	k, err := kernel.New(ctx, logger)
 	if err != nil {
-		logger.Error("kernel init failed", "error", err.Error())
-		return
+		return fmt.Errorf("kernel init: %w", err)
 	}
 	defer func() {
 		if err := k.Shutdown(context.Background()); err != nil {
@@ -72,7 +78,8 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		logger.Error("api server shutdown error", "error", err.Error())
+		return fmt.Errorf("api server shutdown: %w", err)
 	}
 	_ = os.Stdout.Sync()
+	return nil
 }

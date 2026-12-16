@@ -15,7 +15,7 @@ type memoryPlacementStore struct {
 	providers map[string]domain.ResourceProvider
 }
 
-func newMemoryPlacementStore() ports.PlacementStore {
+func newMemoryPlacementStore() *memoryPlacementStore {
 	m := &memoryPlacementStore{
 		hosts:     map[string]domain.Host{},
 		providers: map[string]domain.ResourceProvider{},

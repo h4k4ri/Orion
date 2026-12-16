@@ -9,6 +9,7 @@ tmp/
 .env.local
 node_modules/
 docs-site/dist/
+docs-site/.astro/
 target/
 
 # Build artifacts / stray binaries
@@ -26,3 +27,8 @@ packaging/deb/*.deb
 packaging/deb/out/*.deb
 *.tgz
 *.tar.gz
+
+# Python bytecode
+__pycache__/
+*.pyc
+/orion-compute

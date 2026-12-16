@@ -13,8 +13,8 @@ import (
 )
 
 type Validator struct {
-	schemas    map[string]*jsonschema.Schema
-	compiler   *jsonschema.Compiler
+	schemas  map[string]*jsonschema.Schema
+	compiler *jsonschema.Compiler
 }
 
 func NewValidator() *Validator {
@@ -25,7 +25,11 @@ func NewValidator() *Validator {
 }
 
 func (v *Validator) LoadSchema(name string, rawJSON []byte) error {
-	if err := v.compiler.AddResource(name, strings.NewReader(string(rawJSON))); err != nil {
+	var document interface{}
+	if err := json.Unmarshal(rawJSON, &document); err != nil {
+		return fmt.Errorf("failed to load schema %s: %w", name, err)
+	}
+	if err := v.compiler.AddResource(name, document); err != nil {
 		return fmt.Errorf("failed to load schema %s: %w", name, err)
 	}
 
@@ -87,7 +91,7 @@ func (e ValidationError) Error() string {
 }
 
 type PathValidator struct {
-	AllowedParams map[string]*regexp.Regexp
+	AllowedParams  map[string]*regexp.Regexp
 	RequiredParams []string
 }
 
@@ -137,14 +141,14 @@ func (v *PathValidator) Validate(params map[string]string) []ValidationError {
 
 type BodyValidator struct {
 	disallowUnknownFields bool
-	allowedFields        map[string]struct{}
-	requiredFields       []string
-	fieldSchemas        map[string]*jsonschema.Schema
+	allowedFields         map[string]struct{}
+	requiredFields        []string
+	fieldSchemas          map[string]*jsonschema.Schema
 }
 
 func NewBodyValidator() *BodyValidator {
 	return &BodyValidator{
-		allowedFields:  make(map[string]struct{}),
+		allowedFields: make(map[string]struct{}),
 		fieldSchemas:  make(map[string]*jsonschema.Schema),
 	}
 }

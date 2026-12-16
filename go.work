@@ -21,6 +21,7 @@ use (
 	./plugins/iscsi
 	./plugins/kvm
 	./plugins/loadbalancer
+	./plugins/manila
 	./plugins/network
 	./plugins/nfs
 	./plugins/nvmeof

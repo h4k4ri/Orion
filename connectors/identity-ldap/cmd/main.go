@@ -14,11 +14,11 @@ import (
 )
 
 var (
-	_ldapURL      = os.Getenv("LDAP_URL")
-	_ldapBaseDN   = os.Getenv("LDAP_BASE_DN")
-	_ldapBindDN   = os.Getenv("LDAP_BIND_DN")
-	_ldapBindPW   = os.Getenv("LDAP_BIND_PASSWORD")
-	_ldapUserAttr = getEnvOr("LDAP_USER_ATTR", "uid")
+	_ldapURL       = os.Getenv("LDAP_URL")
+	_ldapBaseDN    = os.Getenv("LDAP_BASE_DN")
+	_ldapBindDN    = os.Getenv("LDAP_BIND_DN")
+	_ldapBindPW    = os.Getenv("LDAP_BIND_PASSWORD")
+	_ldapUserAttr  = getEnvOr("LDAP_USER_ATTR", "uid")
 	_ldapGroupAttr = getEnvOr("LDAP_GROUP_ATTR", "memberOf")
 	_idGenerator   = security.NewIDGenerator("ldap")
 )
@@ -33,9 +33,9 @@ type User struct {
 }
 
 type Group struct {
-	DN   string   `json:"dn"`
-	CN   string   `json:"cn"`
-	GID  string   `json:"gid"`
+	DN      string   `json:"dn"`
+	CN      string   `json:"cn"`
+	GID     string   `json:"gid"`
 	Members []string `json:"members"`
 }
 
@@ -252,9 +252,9 @@ func handleGroups(w http.ResponseWriter, r *http.Request) {
 	groups := make([]*Group, 0, len(result.Entries))
 	for _, entry := range result.Entries {
 		group := &Group{
-			DN:   entry.DN,
-			CN:   entry.GetAttributeValue("cn"),
-			GID:  entry.GetAttributeValue("gidNumber"),
+			DN:  entry.DN,
+			CN:  entry.GetAttributeValue("cn"),
+			GID: entry.GetAttributeValue("gidNumber"),
 		}
 		for _, m := range entry.GetAttributeValues("member") {
 			group.Members = append(group.Members, m)
@@ -392,9 +392,9 @@ func getGroupByDN(conn *ldap.Conn, dn string) (*Group, error) {
 
 	entry := result.Entries[0]
 	group := &Group{
-		DN:   entry.DN,
-		CN:   entry.GetAttributeValue("cn"),
-		GID:  entry.GetAttributeValue("gidNumber"),
+		DN:  entry.DN,
+		CN:  entry.GetAttributeValue("cn"),
+		GID: entry.GetAttributeValue("gidNumber"),
 	}
 	for _, m := range entry.GetAttributeValues("member") {
 		group.Members = append(group.Members, m)

@@ -67,9 +67,25 @@ func main() {
 
 	ctx := context.Background()
 
+	if err := setupProvider(ctx); err != nil {
+		log.Fatalf("Failed to create OIDC provider: %v", err)
+	}
+
+	mux := newMux()
+
+	port := getEnvOr("PORT", "8080")
+	log.Printf("identity-keycloak starting on :%s", port)
+	log.Printf("Keycloak: %s/realms/%s", _keycloakURL, _realm)
+
+	if err := http.ListenAndServe(":"+port, mux); err != nil {
+		log.Fatalf("Server failed: %v", err)
+	}
+}
+
+func setupProvider(ctx context.Context) error {
 	provider, err := oidc.NewProvider(ctx, fmt.Sprintf("%s/realms/%s", strings.TrimSuffix(_keycloakURL, "/"), _realm))
 	if err != nil {
-		log.Fatalf("Failed to create OIDC provider: %v", err)
+		return err
 	}
 	_provider = provider
 
@@ -85,6 +101,10 @@ func main() {
 		ClientID: _clientID,
 	})
 
+	return nil
+}
+
+func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", handleOIDCDiscovery)
 	mux.HandleFunc("/.well-known/jwks", handleJWKS)
@@ -94,14 +114,7 @@ func main() {
 	mux.HandleFunc("/users", handleUsers)
 	mux.HandleFunc("/groups", handleGroups)
 	mux.HandleFunc("/health", handleHealth)
-
-	port := getEnvOr("PORT", "8080")
-	log.Printf("identity-keycloak starting on :%s", port)
-	log.Printf("Keycloak: %s/realms/%s", _keycloakURL, _realm)
-
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
-		log.Fatalf("Server failed: %v", err)
-	}
+	return mux
 }
 
 func handleOIDCDiscovery(w http.ResponseWriter, r *http.Request) {

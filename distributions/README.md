@@ -67,7 +67,7 @@ perfis usam os Dockerfiles **novos** deste diretório:
 | Arquivo | Uso |
 |---|---|
 | `dockerfiles/Dockerfile.service` | qualquer binário Go do workspace, via `build.args.ORION_BUILD_TARGET` (ex.: `./services/orion-api/cmd/orion-api`) |
-| `dockerfiles/Dockerfile.zfs-plugin` | plugin ZFS (`ubuntu:24.04` + `zfsutils-linux`, mesmo padrão de `deployments/test-zfs/Dockerfile`) |
+| `dockerfiles/Dockerfile.zfs-plugin` | plugin ZFS (`ubuntu:24.04` + `zfsutils-linux`) |
 | `dockerfiles/*.dockerignore` | contextos enxutos (`target/`, `tmp/`, `docs/`, `packaging/`…) lidos pelo BuildKit ao lado do Dockerfile |
 
 O binário dentro do container é o mesmo que o `go run ./<alvo>` compila na raiz

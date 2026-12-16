@@ -70,10 +70,10 @@ Todas as rotas acima passam pelo `withAuth` (bearer token do `orion-identity`);
 
 ## Provider real: ZFS
 
-`plugin-zfs` segue o padrão de `deployments/test-zfs`
-(`privileged: true`, imagem `ubuntu:24.04` + `zfsutils-linux`, volume
-`zfs-pool:/tank`). **Requer host com módulo ZFS e pool criado**: sem isso o
-plugin sobe e aceita registro, mas as operações `zfs create/…` falham.
+`plugin-zfs` usa `privileged: true`, imagem `ubuntu:24.04` +
+`zfsutils-linux` e volume `zfs-pool:/tank`. **Requer host com módulo ZFS e
+pool criado**: sem isso o plugin sobe e aceita registro, mas as operações
+`zfs create/…` falham.
 
 ## Registro dos plugins
 

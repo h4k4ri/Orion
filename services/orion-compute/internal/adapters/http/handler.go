@@ -1,6 +1,7 @@
 package httpadapter
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,12 +16,22 @@ import (
 	"github.com/horizon/orion/services/orion-compute/internal/ports"
 )
 
-type Handler struct {
-	logger  *slog.Logger
-	service *application.Service
+type ComputeService interface {
+	ListServers(ctx context.Context) []compute.Server
+	CreateServerAsync(ctx context.Context, actorUserID string, projectID string, req compute.CreateServerRequest) (compute.Server, string, error)
+	GetServer(ctx context.Context, serverID string) (compute.Server, error)
+	DeleteServer(ctx context.Context, actorUserID string, serverID string) (task.Task, error)
+	AttachVolume(ctx context.Context, actorUserID string, serverID, volumeID string) (compute.Server, task.Task, error)
+	DetachVolume(ctx context.Context, actorUserID string, serverID, volumeID string) (compute.Server, task.Task, error)
+	GetTask(ctx context.Context, taskID string) (task.Task, error)
 }
 
-func NewHandler(logger *slog.Logger, service *application.Service) *Handler {
+type Handler struct {
+	logger  *slog.Logger
+	service ComputeService
+}
+
+func NewHandler(logger *slog.Logger, service ComputeService) *Handler {
 	return &Handler{logger: logger, service: service}
 }
 

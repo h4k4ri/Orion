@@ -639,8 +639,3 @@ func errorResponse(err error) *plugin.ResourceResponse {
 func errorResponseRel(err error) *plugin.RelationshipResponse {
 	return &plugin.RelationshipResponse{Success: false, Error: &plugin.Error{Code: "KVM_ERROR", Message: err.Error()}}
 }
-
-func marshal(v interface{}) []byte {
-	b, _ := json.Marshal(v)
-	return b
-}

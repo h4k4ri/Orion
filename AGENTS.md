@@ -134,7 +134,7 @@ Discovery/proto, PostgreSQL/NATS e dependências de frontend.
   conhecida. Atualize correções de segurança imediatamente.
 - **NÃO DEVE** usar beta/alpha ou outra pré-release sem necessidade explícita
   e justificativa registrada na mudança. Release candidates (`-rc`) são
-  permitidos pelo gate de release (seção 7).
+  permitidos pelo gate de release (seção 8).
 - **DEVE** atualizar `go.mod`/`go.work`/toolchain directive para a última
   versão estável de Go suportada; `Cargo.toml`/toolchain Rust para a última
   estável (edition mais recente quando o workspace migrar, sem misturar
@@ -227,7 +227,50 @@ Discovery/proto, PostgreSQL/NATS e dependências de frontend.
 
 ---
 
-## 6. Gate de documentação (bloqueante)
+## 6. Gate de testes primeiro e cobertura mínima (bloqueante)
+
+### 6.1 Test-first obrigatório
+
+- Antes de implementar qualquer feature, correção de bug ou mudança de
+  comportamento, escreva primeiro o(s) teste(s) que descrevem o comportamento
+  esperado e **execute-os vendo falhar** (red).
+- Só então implemente o mínimo necessário para passar (green) e refatore
+  mantendo os testes verdes (refactor).
+- Nenhuma feature/correção entra sem teste novo que a exercite; NÃO comece pelo
+  código de produção "para testar depois".
+- Cubra, conforme o caso: sucesso, erro, limites/bordas, idempotência,
+  isolamento de tenant, concorrência/race, timeout/cancelamento, segurança e
+  cleanup.
+- Prefira testes reais de integração/E2E para fluxos entre serviços, plugins,
+  banco e agents; não substitua o comportamento real por mocks que escondem o
+  contrato.
+- NÃO crie teste vazio, sem asserção ou que apenas executa código sem verificar
+  resultado; NÃO remova, comente, pule ou enfraqueça teste existente para
+  "fazer passar".
+
+### 6.2 Cobertura mínima de 80%
+
+- A cobertura mínima obrigatória é **80%** de statements (Go) / linhas (Rust)
+  em **todo módulo e todo pacote Go com código executável** e no **workspace
+  Rust** (e em cada crate alterado). Não existe exceção para `cmd/`, handlers
+  ou adapters.
+- Exclua do denominador apenas código **gerado** explicitamente (`gen/`,
+  `generated/`, `*.pb.go`, `*_grpc.pb.go`, `generated.rs`) e pacotes sem
+  statements executáveis (ex.: pacote só de testes). NÃO exclua código escrito
+  à mão para maquiar o número.
+- O gate é executado por `make coverage-gate`
+  (`python3 scripts/coverage-gate.py`), com threshold fixo em 80%; qualquer
+  pacote/módulo abaixo de 80% ou falha de teste reprova o lote.
+- Baseline conhecido em 2026-12-16: Go (módulos com testes) 13,7% e Rust 5,3%.
+  A dívida existente deve ser reduzida de forma incremental, mas **nenhum
+  código novo/alterado pode nascer abaixo de 80% no escopo tocado**, nenhum
+  lote pode reduzir a cobertura e toda feature deve começar pelos testes.
+- NÃO altere o threshold, use bypass (`--no-verify`/`--force`), ignore arquivos
+  ou adicione testes artificiais para passar no gate.
+
+---
+
+## 7. Gate de documentação (bloqueante)
 
 Nenhum lote, PR ou entrega é considerado concluído enquanto algum documento
 novo ou movido em `docs/` violar este gate:
@@ -252,7 +295,7 @@ novo ou movido em `docs/` violar este gate:
 - `docs-site/` segue as rotas do Starlight e está fora desta regra de nomes de
   arquivo; ainda assim precisa de build verde quando alterado.
 
-## 7. Gate de release (bloqueante)
+## 8. Gate de release (bloqueante)
 
 Toda versão de release de software/artefato do Orion DEVE seguir este gate:
 
@@ -280,7 +323,7 @@ Toda versão de release de software/artefato do Orion DEVE seguir este gate:
 
 ---
 
-## 8. Higiene de mudança
+## 9. Higiene de mudança
 
 - Faça a menor mudança segura que atende ao escopo; não misture refatoração
   ampla com correção/feature.
@@ -300,7 +343,7 @@ Toda versão de release de software/artefato do Orion DEVE seguir este gate:
 
 ---
 
-## 9. Checklist de conclusão
+## 10. Checklist de conclusão
 
 - [ ] Dependências apontam para dentro; nenhuma regra de negócio em
       handler/SQL/CLI; ports/adapters respeitados.
@@ -308,11 +351,15 @@ Toda versão de release de software/artefato do Orion DEVE seguir este gate:
       em inglês; nenhum comentário desatualizado no trecho tocado.
 - [ ] Versões novas/alteradas são as últimas estáveis e lockfiles/docs foram
       atualizados juntos.
+- [ ] Gate de testes primeiro (seção 6.1): teste escrito e visto falhar antes da
+      implementação; sem teste vazio/enfraquecido.
+- [ ] Cobertura mínima de 80% (seção 6.2) no pacote/módulo/crate alterado e
+      `make coverage-gate` executado com resultado real.
 - [ ] Testes de sucesso/erro/limites/tenant/idempotência aplicáveis adicionados
       e passando; `gofmt`/`go vet`/`cargo fmt`/`clippy` aplicáveis verdes.
-- [ ] Gate de documentação (seção 6): nomes `ORI-...`, frontmatter, índice,
+- [ ] Gate de documentação (seção 7): nomes `ORI-...`, frontmatter, índice,
       links e template em conformidade.
-- [ ] Gate de release (seção 7): versão começa em `0.0.1`, evolução SemVer,
+- [ ] Gate de release (seção 8): versão começa em `0.0.1`, evolução SemVer,
       `-rc` quando aplicável, tag/manifests/CHANGELOG consistentes e gates
       verdes.
 - [ ] Sem segredos, artefatos ou mudanças não relacionadas.

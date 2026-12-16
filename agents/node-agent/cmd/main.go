@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -20,6 +21,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const heartbeatInterval = 30 * time.Second
+
 var (
 	nodeID      = flag.String("node-id", "", "Unique node identifier")
 	nodeName    = flag.String("node-name", "", "Human-readable node name")
@@ -28,6 +31,15 @@ var (
 	port        = flag.Int("port", 9090, "Agent gRPC port")
 	plugins     = flag.String("plugins", "", "Comma-separated list of plugins")
 )
+
+type config struct {
+	nodeID      string
+	nodeName    string
+	address     string
+	coreAddress string
+	port        int
+	plugins     string
+}
 
 type agentServer struct {
 	nodev1.UnimplementedNodeAgentServiceServer
@@ -40,47 +52,75 @@ type agentServer struct {
 
 func main() {
 	flag.Parse()
-	if *nodeID == "" || *address == "" {
-		log.Fatal("--node-id and --address are required")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := run(ctx, configFromFlags()); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func configFromFlags() config {
+	return config{
+		nodeID:      *nodeID,
+		nodeName:    *nodeName,
+		address:     *address,
+		coreAddress: *coreAddress,
+		port:        *port,
+		plugins:     *plugins,
+	}
+}
+
+func (c config) validate() error {
+	if c.nodeID == "" || c.address == "" {
+		return errors.New("--node-id and --address are required")
+	}
+	return nil
+}
+
+func run(ctx context.Context, cfg config) error {
+	if err := cfg.validate(); err != nil {
+		return err
 	}
 
 	registry := node.NewInMemoryRegistry()
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-
 	localNode := &node.Node{
-		ID: *nodeID, Name: *nodeName, Address: *address, Port: *port,
-		Status: node.NodeStatusOnline, Plugins: parsePlugins(*plugins),
+		ID: cfg.nodeID, Name: cfg.nodeName, Address: cfg.address, Port: cfg.port,
+		Status: node.NodeStatusOnline, Plugins: parsePlugins(cfg.plugins),
 		Capabilities: map[string]interface{}{"compute": true, "storage": true, "network": true},
 	}
 	if err := registry.Register(ctx, localNode); err != nil {
-		log.Fatalf("register local node: %v", err)
+		return fmt.Errorf("register local node: %w", err)
 	}
-	go runHeartbeat(ctx, registry, *nodeID)
-	if err := registerWithCore(ctx, *nodeID, *coreAddress); err != nil {
+	go runHeartbeat(ctx, registry, cfg.nodeID, heartbeatInterval)
+	if err := registerWithCore(ctx, cfg.nodeID, cfg.coreAddress); err != nil {
 		log.Printf("warning: could not register with core: %v", err)
 	}
 
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.port))
 	if err != nil {
-		log.Fatalf("failed to listen: %v", err)
+		return fmt.Errorf("failed to listen: %w", err)
 	}
+	return serve(ctx, ln, cfg, registry)
+}
+
+func serve(ctx context.Context, ln net.Listener, cfg config, registry node.NodeRegistry) error {
 	grpcServer := grpc.NewServer()
 	nodev1.RegisterNodeAgentServiceServer(grpcServer, &agentServer{
-		nodeID: *nodeID, nodeName: *nodeName, address: *address, port: *port, registry: registry,
+		nodeID: cfg.nodeID, nodeName: cfg.nodeName, address: cfg.address, port: cfg.port, registry: registry,
 	})
 	go func() {
 		<-ctx.Done()
 		grpcServer.GracefulStop()
 	}()
-	log.Printf("node agent %s listening on :%d", *nodeID, *port)
+	log.Printf("node agent %s listening on :%d", cfg.nodeID, cfg.port)
 	if err := grpcServer.Serve(ln); err != nil && ctx.Err() == nil {
-		log.Fatalf("serve failed: %v", err)
+		return fmt.Errorf("serve failed: %w", err)
 	}
+	return nil
 }
 
-func runHeartbeat(ctx context.Context, registry node.NodeRegistry, id string) {
-	ticker := time.NewTicker(30 * time.Second)
+func runHeartbeat(ctx context.Context, registry node.NodeRegistry, id string, interval time.Duration) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {

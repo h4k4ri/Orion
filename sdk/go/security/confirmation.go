@@ -117,15 +117,15 @@ func pow10(n int) int {
 }
 
 type DestructiveOperation struct {
-	ID          string
-	Description string
-	ResourceID  string
+	ID           string
+	Description  string
+	ResourceID   string
 	ResourceKind string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	Confirmed   bool
-	ConfirmedAt *time.Time
-	ConfirmedBy string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	Confirmed    bool
+	ConfirmedAt  *time.Time
+	ConfirmedBy  string
 }
 
 type DestructiveOperationStore interface {

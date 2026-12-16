@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -21,8 +22,15 @@ var errOpNotFound = errors.New("operation not found")
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+type pgxPool interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 type Store struct {
-	pool   *pgxpool.Pool
+	pool   pgxPool
 	schema string
 }
 
@@ -116,7 +124,7 @@ func (s *Store) SaveHost(ctx context.Context, h domain.Host) error {
 		     vcpus_total, vcpus_allocated, memory_mb_total, memory_mb_allocated,
 		     disk_gb_total, disk_gb_allocated, numa, gpus, generation,
 		     availability_zone, datacenter, rack, host_aggregate)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 		ON CONFLICT (host_id) DO UPDATE SET
 		    cell_id             = EXCLUDED.cell_id,
 		    group_name          = EXCLUDED.group_name,

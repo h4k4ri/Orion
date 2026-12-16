@@ -1,7 +1,6 @@
 # Plugin ZFS dos perfis minicp e private-cloud.
 #
-# Segue o padrão de deployments/test-zfs/Dockerfile (ubuntu:24.04 +
-# zfsutils-linux, binário do plugin na imagem), mas builda o binário pelo
+# Imagem ubuntu:24.04 + zfsutils-linux, com o binário do plugin buildado pelo
 # workspace Go do repositório, sem `go mod init`/`go mod tidy` manuais.
 #
 # O plugin executa `zfs` sob demanda: o container precisa de privileged: true

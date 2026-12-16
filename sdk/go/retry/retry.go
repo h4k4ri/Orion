@@ -13,16 +13,16 @@ import (
 type Config struct {
 	MaxAttempts  int
 	InitialDelay time.Duration
-	MaxDelay    time.Duration
-	Multiplier  float64
-	Jitter      bool
+	MaxDelay     time.Duration
+	Multiplier   float64
+	Jitter       bool
 }
 
 var DefaultConfig = Config{
 	MaxAttempts:  3,
 	InitialDelay: 100 * time.Millisecond,
 	MaxDelay:     5 * time.Second,
-	Multiplier:  2.0,
+	Multiplier:   2.0,
 	Jitter:       true,
 }
 

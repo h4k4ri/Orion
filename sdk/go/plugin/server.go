@@ -245,8 +245,9 @@ func (e *executorServer) InvokeAsync(ctx context.Context, req *v1.InvokeRequest)
 
 	e.parent.mu.Lock()
 	if existing, ok := e.parent.operations[id]; ok {
+		snapshot := proto.Clone(existing).(*v1.OperationStatus)
 		e.parent.mu.Unlock()
-		return proto.Clone(existing).(*v1.OperationStatus), nil
+		return snapshot, nil
 	}
 	operationCtx, cancel := context.WithCancel(context.Background())
 	operation := &v1.OperationStatus{
@@ -256,6 +257,7 @@ func (e *executorServer) InvokeAsync(ctx context.Context, req *v1.InvokeRequest)
 	}
 	e.parent.operations[id] = operation
 	e.parent.operationCancels[id] = cancel
+	snapshot := proto.Clone(operation).(*v1.OperationStatus)
 	e.parent.mu.Unlock()
 
 	go func() {
@@ -280,7 +282,7 @@ func (e *executorServer) InvokeAsync(ctx context.Context, req *v1.InvokeRequest)
 			operation.Result = resp.Result
 		}
 	}()
-	return operation, nil
+	return snapshot, nil
 }
 
 func (e *executorServer) GetOperationStatus(ctx context.Context, req *v1.GetOperationStatusRequest) (*v1.OperationStatus, error) {

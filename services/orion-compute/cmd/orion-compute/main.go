@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,6 +28,8 @@ import (
 	pgstore "github.com/horizon/orion/services/orion-compute/internal/adapters/postgres"
 	volumeclient "github.com/horizon/orion/services/orion-compute/internal/adapters/volumeclient"
 	"github.com/horizon/orion/services/orion-compute/internal/application"
+	"github.com/horizon/orion/services/orion-compute/internal/ports"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
@@ -34,10 +37,92 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	obs, err := observability.New(ctx, "orion-compute")
+	if code := run(ctx, logger, productionDeps()); code != 0 {
+		os.Exit(code)
+	}
+}
+
+type observabilityRuntime interface {
+	MetricsHandler() http.Handler
+	WrapHTTP(http.Handler) http.Handler
+	Shutdown(context.Context) error
+}
+
+type natsRuntime interface {
+	EnsureDefaultStreams(context.Context) error
+	CommandPublisher() *natsadapter.CommandPublisher
+	Close()
+}
+
+type operationClient interface {
+	application.OperationClient
+	Close() error
+}
+
+type httpServer interface {
+	ListenAndServe() error
+	Shutdown(context.Context) error
+}
+
+type runDeps struct {
+	newObservability   func(context.Context, string) (observabilityRuntime, error)
+	connectPostgres    func(context.Context, string) (*pgxpool.Pool, error)
+	newStore           func(context.Context, *pgxpool.Pool) (ports.Store, error)
+	newNATS            func(string) (natsRuntime, error)
+	newEventPublisher  func(string) (events.Publisher, func(), error)
+	newOperationClient func(string) operationClient
+	newServer          func(string, http.Handler) httpServer
+}
+
+type natsConnection struct {
+	*natsx.Client
+}
+
+func (n natsConnection) CommandPublisher() *natsadapter.CommandPublisher {
+	return natsadapter.NewCommandPublisher(n.Client)
+}
+
+func productionDeps() runDeps {
+	return runDeps{
+		newObservability: func(ctx context.Context, service string) (observabilityRuntime, error) {
+			return observability.New(ctx, service)
+		},
+		connectPostgres: kitpg.Connect,
+		newStore: func(ctx context.Context, pool *pgxpool.Pool) (ports.Store, error) {
+			return pgstore.New(ctx, pool)
+		},
+		newNATS: func(url string) (natsRuntime, error) {
+			client, err := natsx.New(url)
+			if err != nil {
+				return nil, err
+			}
+			return natsConnection{Client: client}, nil
+		},
+		newEventPublisher: func(url string) (events.Publisher, func(), error) {
+			publisher, err := events.NewNATSPublisher(url)
+			if err != nil {
+				return nil, nil, err
+			}
+			return publisher, publisher.Close, nil
+		},
+		newOperationClient: func(addr string) operationClient {
+			return operationclient.New(addr)
+		},
+		newServer: func(addr string, handler http.Handler) httpServer {
+			return &http.Server{
+				Addr:              addr,
+				Handler:           handler,
+				ReadHeaderTimeout: 5 * time.Second,
+			}
+		},
+	}
+}
+
+func run(ctx context.Context, logger *slog.Logger, deps runDeps) int {
+	obs, err := deps.newObservability(ctx, "orion-compute")
 	if err != nil {
 		logger.Error("observability init failed", "error", err.Error())
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		_ = obs.Shutdown(context.Background())
@@ -46,47 +131,49 @@ func main() {
 	dsn := config.String("ORION_DB_DSN", "")
 	if dsn == "" {
 		logger.Error("ORION_DB_DSN is required")
-		os.Exit(1)
+		return 1
 	}
-	pool, err := kitpg.Connect(ctx, dsn)
+	pool, err := deps.connectPostgres(ctx, dsn)
 	if err != nil {
 		logger.Error("postgres connect failed", "error", err.Error())
-		os.Exit(1)
+		return 1
 	}
-	store, err := pgstore.New(ctx, pool)
+	store, err := deps.newStore(ctx, pool)
 	if err != nil {
 		logger.Error("postgres migrate failed", "error", err.Error())
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("using postgres store")
 
 	natsURL := config.String("ORION_NATS_URL", "")
 	if natsURL == "" {
 		logger.Error("ORION_NATS_URL is required")
-		os.Exit(1)
+		return 1
 	}
-	natsClient, err := natsx.New(natsURL)
+	natsClient, err := deps.newNATS(natsURL)
 	if err != nil {
 		logger.Error("nats connect failed", "error", err.Error())
-		os.Exit(1)
+		return 1
 	}
 	defer natsClient.Close()
 	if err := natsClient.EnsureDefaultStreams(ctx); err != nil {
 		logger.Error("ensure NATS streams failed", "error", err.Error())
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("using NATS JetStream", "url", natsURL)
 
-	cmdPublisher := natsadapter.NewCommandPublisher(natsClient)
-	eventPublisher, err := events.NewNATSPublisher(natsURL)
+	cmdPublisher := natsClient.CommandPublisher()
+	eventPublisher, closeEvents, err := deps.newEventPublisher(natsURL)
 	if err != nil {
 		logger.Error("nats events publisher failed", "error", err.Error())
-		os.Exit(1)
+		return 1
 	}
-	defer eventPublisher.Close()
+	defer closeEvents()
 
-	opClient := operationclient.New(config.String("ORION_OPERATION_GRPC_ADDR", "localhost:50052"))
-	defer opClient.Close()
+	opClient := deps.newOperationClient(config.String("ORION_OPERATION_GRPC_ADDR", "localhost:50052"))
+	defer func() {
+		_ = opClient.Close()
+	}()
 
 	images := imageclient.New(config.String("ORION_IMAGE_URL", "http://localhost:8085"))
 	networks := networkclient.New(config.String("ORION_NETWORK_URL", "http://localhost:8086"))
@@ -104,11 +191,8 @@ func main() {
 	root.Handle("/metrics", obs.MetricsHandler())
 	root.Handle("/", obs.WrapHTTP(handler.Routes()))
 
-	server := &http.Server{
-		Addr:              config.String("ORION_COMPUTE_LISTEN_ADDR", ":8083"),
-		Handler:           root,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	listenAddr := config.String("ORION_COMPUTE_LISTEN_ADDR", ":8083")
+	server := deps.newServer(listenAddr, root)
 
 	reconcileCtx, reconcileCancel := context.WithCancel(ctx)
 	defer reconcileCancel()
@@ -126,11 +210,12 @@ func main() {
 		}
 	}()
 
-	logger.Info("starting orion-compute", "addr", server.Addr)
+	logger.Info("starting orion-compute", "addr", listenAddr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logger.Error("compute server exited", "error", err.Error())
 	}
 	logger.Info("orion-compute stopped")
+	return 0
 }
 
 func nodeAgentGRPCAddr() string {

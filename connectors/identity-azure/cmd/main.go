@@ -26,7 +26,11 @@ var (
 
 	_msalClient *confidential.Client
 	_userCache  sync.Map
-	_config     = AzureConfig{
+
+	_loginBaseURL     = "https://login.microsoftonline.com"
+	_graphUserInfoURL = "https://graph.microsoft.com/oidc/userinfo"
+
+	_config = AzureConfig{
 		ClientID:     _clientID,
 		ClientSecret: _clientSecret,
 		TenantID:     _tenantID,
@@ -132,7 +136,7 @@ func handleOIDCDiscovery(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleJWKS(w http.ResponseWriter, r *http.Request) {
-	jwksURI := fmt.Sprintf("https://login.microsoftonline.com/%s/discovery/v2.0/keys", _tenantID)
+	jwksURI := fmt.Sprintf("%s/%s/discovery/v2.0/keys", _loginBaseURL, _tenantID)
 
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, jwksURI, nil)
 	if err != nil {
@@ -198,7 +202,7 @@ func handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			params.Set(key, value)
 		}
 	}
-	authURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/authorize?%s", _tenantID, params.Encode())
+	authURL := fmt.Sprintf("%s/%s/oauth2/v2.0/authorize?%s", _loginBaseURL, _tenantID, params.Encode())
 
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
@@ -319,7 +323,7 @@ func exchangeCodeForToken(ctx context.Context, code, redirectURI string) (TokenR
 		}, nil
 	}
 
-	tokenURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/token", _tenantID)
+	tokenURL := fmt.Sprintf("%s/%s/oauth2/v2.0/token", _loginBaseURL, _tenantID)
 
 	resp, err := http.PostForm(tokenURL, map[string][]string{
 		"grant_type":    {"authorization_code"},
@@ -346,7 +350,7 @@ func exchangeCodeForToken(ctx context.Context, code, redirectURI string) (TokenR
 }
 
 func refreshAccessToken(refreshToken string) (TokenResponse, error) {
-	tokenURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/token", _tenantID)
+	tokenURL := fmt.Sprintf("%s/%s/oauth2/v2.0/token", _loginBaseURL, _tenantID)
 
 	resp, err := http.PostForm(tokenURL, map[string][]string{
 		"grant_type":    {"refresh_token"},
@@ -372,7 +376,7 @@ func refreshAccessToken(refreshToken string) (TokenResponse, error) {
 }
 
 func getUserInfo(ctx context.Context, accessToken string) (*AzureUser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://graph.microsoft.com/oidc/userinfo", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, _graphUserInfoURL, nil)
 	if err != nil {
 		return nil, err
 	}

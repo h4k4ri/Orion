@@ -11,9 +11,19 @@ import (
 	"github.com/horizon/orion/plugins/messaging/queue"
 )
 
+// kafkaConn is the broker connection surface used by KafkaDriver. It lets the
+// driver logic run against a fake connection in tests without a broker.
+type kafkaConn interface {
+	CreateTopics(topics ...kafka.TopicConfig) error
+	ReadPartitions(topics ...string) ([]kafka.Partition, error)
+	DeleteTopics(topics ...string) error
+	Controller() (kafka.Broker, error)
+	Close() error
+}
+
 type KafkaDriver struct {
 	brokers   []string
-	conn      *kafka.Conn
+	conn      kafkaConn
 	writers   map[string]*kafka.Writer
 	readers   map[string]*kafka.Reader
 	consumers map[string]queue.Consumer

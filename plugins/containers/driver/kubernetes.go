@@ -16,7 +16,7 @@ import (
 )
 
 type KubernetesDriver struct {
-	client    *kubernetes.Clientset
+	client    kubernetes.Interface
 	namespace string
 }
 

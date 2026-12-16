@@ -77,6 +77,5 @@ curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' 
   http://127.0.0.1:8080/v1/plugins
 ```
 
-`plugin-zfs` precisa de host com módulo ZFS e pool (mesma ressalva de
-`deployments/test-zfs`): sem isso o registro funciona, mas as operações de
-storage falham.
+`plugin-zfs` precisa de host com módulo ZFS e pool: sem isso o registro
+funciona, mas as operações de storage falham.

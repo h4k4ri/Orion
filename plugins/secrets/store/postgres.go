@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -30,10 +31,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS secrets_project_name_idx
 	ON secrets (project_id, name);
 `
 
+type pgxPool interface {
+	Close()
+	Ping(ctx context.Context) error
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Postgres stores secrets in PostgreSQL through pgx. The schema is applied on
 // open. The value is never written to logs or included in errors.
 type Postgres struct {
-	pool *pgxpool.Pool
+	pool pgxPool
 }
 
 var _ Store = (*Postgres)(nil)
@@ -51,6 +61,10 @@ func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: connect to database: %w", err)
 	}
+	return openPostgres(ctx, pool)
+}
+
+func openPostgres(ctx context.Context, pool pgxPool) (*Postgres, error) {
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := pool.Ping(pingCtx); err != nil {

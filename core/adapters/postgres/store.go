@@ -9,8 +9,21 @@ import (
 	"github.com/horizon/orion/core/domain"
 	"github.com/horizon/orion/core/ports"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// dbPool is the subset of *pgxpool.Pool used by the repositories. Keeping the
+// seam narrow lets the adapter be exercised with pgx's mock-friendly Row/Rows
+// interfaces without a live database.
+type dbPool interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Close()
+}
+
+var _ dbPool = (*pgxpool.Pool)(nil)
 
 // jsonObject returns a JSONB-compatible value, mapping empty payloads to an
 // empty object so NOT NULL jsonb columns never receive NULL.
@@ -22,7 +35,7 @@ func jsonObject(raw json.RawMessage) json.RawMessage {
 }
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 func NewStore(connString string) (*Store, error) {
@@ -58,7 +71,7 @@ func (s *Store) SagaExecutionRepository() ports.SagaExecutionRepository {
 }
 
 type resourceRepository struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 func (r *resourceRepository) Create(ctx context.Context, res *domain.Resource) error {
@@ -186,7 +199,7 @@ func (r *resourceRepository) scanResources(rows pgx.Rows) ([]*domain.Resource, e
 }
 
 type operationRepository struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 func (o *operationRepository) Create(ctx context.Context, op *domain.Operation) error {
@@ -301,7 +314,7 @@ func (o *operationRepository) GetByIdempotencyKey(ctx context.Context, key strin
 }
 
 type providerRepository struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 func (p *providerRepository) Create(ctx context.Context, prov *domain.Provider) error {
@@ -411,7 +424,7 @@ func (p *providerRepository) ListByPlugin(ctx context.Context, pluginID string) 
 }
 
 type relationshipRepository struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 func (r *relationshipRepository) Create(ctx context.Context, rel *domain.ResourceRelationship) error {
@@ -492,7 +505,7 @@ func (r *relationshipRepository) List(ctx context.Context, tenantID, projectID s
 }
 
 type sagaExecutionRepository struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 func (s *sagaExecutionRepository) CreateExecution(ctx context.Context, e *domain.RelationshipExecution) error {

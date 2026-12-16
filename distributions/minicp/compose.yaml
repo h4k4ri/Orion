@@ -105,8 +105,8 @@ services:
       - default
       - orion
 
-  # Provider real de armazenamento. Requer host com módulo ZFS e pool criado
-  # (padrão de deployments/test-zfs): privileged + zfsutils-linux na imagem.
+  # Provider real de armazenamento. Requer host com módulo ZFS e pool criado:
+  # privileged + zfsutils-linux na imagem.
   plugin-zfs:
     build:
       context: .

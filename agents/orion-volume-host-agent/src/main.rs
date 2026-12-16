@@ -192,32 +192,36 @@ async fn start_desired_state_listener(nats_url: String, state: AppState) {
     while let Some(Ok(message)) = messages.next().await {
         if let Ok(update) = serde_json::from_slice::<DesiredVolumesUpdate>(&message.message.payload)
         {
-            for volume in update.volumes.into_values() {
-                let result = if volume.desired_state.eq_ignore_ascii_case("deleted") {
-                    state.backend.delete(&volume.volume_id).await.map(|_| ())
-                } else {
-                    state
-                        .backend
-                        .create(&VolumeSpec {
-                            volume_id: volume.volume_id.clone(),
-                            size_gb: volume.size_gb,
-                            backend: state.backend.backend_type(),
-                            pool: None,
-                        })
-                        .await
-                        .map(|_| ())
-                };
-                if let Err(error) = result {
-                    tracing::error!(volume_id = %volume.volume_id, error = %error, "desired volume reconcile failed");
-                }
-            }
-            for volume_id in update.deleted_volumes {
-                if let Err(error) = state.backend.delete(&volume_id).await {
-                    tracing::debug!(volume_id = %volume_id, error = %error, "desired volume delete skipped");
-                }
-            }
+            apply_desired_volumes(&state, update).await;
         }
         let _ = message.ack().await;
+    }
+}
+
+async fn apply_desired_volumes(state: &AppState, update: DesiredVolumesUpdate) {
+    for volume in update.volumes.into_values() {
+        let result = if volume.desired_state.eq_ignore_ascii_case("deleted") {
+            state.backend.delete(&volume.volume_id).await.map(|_| ())
+        } else {
+            state
+                .backend
+                .create(&VolumeSpec {
+                    volume_id: volume.volume_id.clone(),
+                    size_gb: volume.size_gb,
+                    backend: state.backend.backend_type(),
+                    pool: None,
+                })
+                .await
+                .map(|_| ())
+        };
+        if let Err(error) = result {
+            tracing::error!(volume_id = %volume.volume_id, error = %error, "desired volume reconcile failed");
+        }
+    }
+    for volume_id in update.deleted_volumes {
+        if let Err(error) = state.backend.delete(&volume_id).await {
+            tracing::debug!(volume_id = %volume_id, error = %error, "desired volume delete skipped");
+        }
     }
 }
 
@@ -445,4 +449,512 @@ fn http_error(error: anyhow::Error) -> (StatusCode, String) {
         StatusCode::INTERNAL_SERVER_ERROR
     };
     (status, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::{DevicePath, VolumeError, VolumeHandle};
+    use std::time::Duration;
+
+    struct FailingBackend {
+        message: String,
+    }
+
+    #[async_trait::async_trait]
+    impl VolumeBackend for FailingBackend {
+        fn name(&self) -> &'static str {
+            "failing"
+        }
+
+        fn backend_type(&self) -> BackendType {
+            BackendType::Mock
+        }
+
+        async fn create(&self, _spec: &VolumeSpec) -> anyhow::Result<VolumeHandle, VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn delete(&self, _volume_id: &str) -> anyhow::Result<(), VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn attach(
+            &self,
+            _volume: &VolumeHandle,
+            _node_id: &str,
+        ) -> anyhow::Result<DevicePath, VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn detach(
+            &self,
+            _volume: &VolumeHandle,
+            _node_id: &str,
+        ) -> anyhow::Result<(), VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn exists(&self, _volume_id: &str) -> anyhow::Result<bool, VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn create_snapshot(
+            &self,
+            _volume_id: &str,
+            _snapshot_id: &str,
+        ) -> anyhow::Result<(), VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn delete_snapshot(
+            &self,
+            _volume_id: &str,
+            _snapshot_id: &str,
+        ) -> anyhow::Result<(), VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+
+        async fn restore_snapshot(
+            &self,
+            _volume_id: &str,
+            _snapshot_id: &str,
+        ) -> anyhow::Result<(), VolumeError> {
+            Err(VolumeError::OperationFailed(self.message.clone()))
+        }
+    }
+
+    fn mock_state(healthy: bool) -> AppState {
+        AppState {
+            backend: Arc::new(MockBackend::new()),
+            backend_name: "mock".to_string(),
+            healthy,
+        }
+    }
+
+    fn failing_state(message: &str) -> AppState {
+        AppState {
+            backend: Arc::new(FailingBackend {
+                message: message.to_string(),
+            }),
+            backend_name: "failing".to_string(),
+            healthy: true,
+        }
+    }
+
+    fn volume_spec(volume_id: &str, size_gb: i32) -> VolumeSpec {
+        VolumeSpec {
+            volume_id: volume_id.to_string(),
+            size_gb,
+            backend: BackendType::Mock,
+            pool: None,
+        }
+    }
+
+    #[test]
+    fn desired_update_deserializes_with_defaults() {
+        let empty: DesiredVolumesUpdate = serde_json::from_str("{}").expect("empty update");
+        assert!(empty.volumes.is_empty());
+        assert!(empty.deleted_volumes.is_empty());
+
+        let update: DesiredVolumesUpdate = serde_json::from_str(
+            r#"{
+                "volumes": {
+                    "vol_1": {"volume_id": "vol_1", "size_gb": 5},
+                    "vol_2": {"volume_id": "vol_2", "size_gb": 9, "desired_state": "deleted"}
+                },
+                "deleted_volumes": ["vol_3"]
+            }"#,
+        )
+        .expect("volume update");
+
+        assert_eq!(update.volumes.len(), 2);
+        assert_eq!(update.volumes["vol_1"].desired_state, "");
+        assert_eq!(update.volumes["vol_2"].desired_state, "deleted");
+        assert_eq!(update.deleted_volumes, vec!["vol_3".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn health_reports_backend_and_readiness() {
+        let healthy = health(State(mock_state(true))).await;
+        assert_eq!(healthy.status, "ok");
+        assert_eq!(healthy.backend, "mock");
+
+        let degraded = health(State(mock_state(false))).await;
+        assert_eq!(degraded.status, "degraded");
+    }
+
+    #[tokio::test]
+    async fn metrics_reports_operation_counter() {
+        let body = metrics().await;
+
+        assert!(body.contains("orion_volume_agent_operations_total"));
+        assert!(body.contains("# TYPE orion_volume_agent_operations_total counter"));
+    }
+
+    #[tokio::test]
+    async fn create_volume_handler_returns_created_volume() {
+        let state = mock_state(true);
+
+        let (status, response) = create_volume(
+            State(state.clone()),
+            Json(CreateVolumeRequest {
+                volume_id: "vol_1".to_string(),
+                size_gb: 5,
+            }),
+        )
+        .await
+        .expect("create volume");
+
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(response.0.volume_id, "vol_1");
+        assert_eq!(response.0.status, "available");
+        assert_eq!(response.0.device_path, "/dev/mock/vol-1");
+        assert!(state.backend.exists("vol_1").await.expect("created volume"));
+    }
+
+    #[tokio::test]
+    async fn get_volume_handler_reports_existing_and_missing_volumes() {
+        let state = mock_state(true);
+        create_volume_backend(
+            &state,
+            CreateVolumeRequest {
+                volume_id: "vol_1".to_string(),
+                size_gb: 5,
+            },
+        )
+        .await
+        .expect("create volume");
+
+        let found = get_volume(State(state.clone()), Path("vol_1".to_string()))
+            .await
+            .expect("existing volume");
+        assert_eq!(found.0.device_path, "/dev/mock/vol-1");
+
+        let (status, message) = get_volume(State(state), Path("vol_missing".to_string()))
+            .await
+            .expect_err("missing volume");
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(message.contains("volume not found"));
+    }
+
+    #[tokio::test]
+    async fn delete_volume_handler_removes_volume() {
+        let state = mock_state(true);
+        create_volume_backend(
+            &state,
+            CreateVolumeRequest {
+                volume_id: "vol_1".to_string(),
+                size_gb: 5,
+            },
+        )
+        .await
+        .expect("create volume");
+
+        let status = delete_volume(State(state.clone()), Path("vol_1".to_string()))
+            .await
+            .expect("delete volume");
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert!(!state.backend.exists("vol_1").await.expect("deleted volume"));
+
+        let (status, _) = delete_volume(State(state), Path("vol_1".to_string()))
+            .await
+            .expect_err("second delete");
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn handlers_map_backend_errors_by_message() {
+        let unavailable = failing_state("backend unavailable: ceph");
+        let (status, message) = create_volume(
+            State(unavailable),
+            Json(CreateVolumeRequest {
+                volume_id: "vol_1".to_string(),
+                size_gb: 1,
+            }),
+        )
+        .await
+        .expect_err("unavailable backend");
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(message.contains("backend unavailable"));
+
+        let invalid = failing_state("invalid argument: size");
+        let (status, _) = get_volume(State(invalid), Path("vol_1".to_string()))
+            .await
+            .expect_err("invalid backend error");
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let unknown = failing_state("disk exploded");
+        let (status, _) = delete_volume(State(unknown), Path("vol_1".to_string()))
+            .await
+            .expect_err("unknown backend error");
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    async fn observe_volume_backend_propagates_exists_errors() {
+        let error = observe_volume_backend(&failing_state("backend unavailable: rbd"), "vol_1")
+            .await
+            .expect_err("exists failure");
+
+        assert!(error.to_string().contains("backend unavailable"));
+    }
+
+    #[tokio::test]
+    async fn grpc_create_observe_and_delete_volume() {
+        let service = VolumeGrpcService {
+            state: mock_state(true),
+        };
+
+        let created = VolumeHostAgent::create_volume(
+            &service,
+            Request::new(GrpcCreateVolumeRequest {
+                volume_id: "vol_1".to_string(),
+                size_gb: 4,
+            }),
+        )
+        .await
+        .expect("grpc create")
+        .into_inner();
+        assert!(created.exists);
+        assert_eq!(created.status, "available");
+        assert_eq!(created.device_path, "/dev/mock/vol-1");
+
+        let observed = VolumeHostAgent::observe_volume(
+            &service,
+            Request::new(ObserveVolumeRequest {
+                volume_id: "vol_1".to_string(),
+            }),
+        )
+        .await
+        .expect("grpc observe")
+        .into_inner();
+        assert_eq!(observed.device_path, created.device_path);
+
+        let deleted = VolumeHostAgent::delete_volume(
+            &service,
+            Request::new(DeleteVolumeRequest {
+                volume_id: "vol_1".to_string(),
+            }),
+        )
+        .await
+        .expect("grpc delete")
+        .into_inner();
+        assert!(deleted.deleted);
+
+        let error = VolumeHostAgent::observe_volume(
+            &service,
+            Request::new(ObserveVolumeRequest {
+                volume_id: "vol_1".to_string(),
+            }),
+        )
+        .await
+        .expect_err("deleted volume");
+        assert_eq!(error.code(), tonic::Code::NotFound);
+    }
+
+    #[tokio::test]
+    async fn grpc_snapshot_lifecycle_and_missing_volume_errors() {
+        let service = VolumeGrpcService {
+            state: mock_state(true),
+        };
+        create_volume_backend(
+            &service.state,
+            CreateVolumeRequest {
+                volume_id: "vol_1".to_string(),
+                size_gb: 2,
+            },
+        )
+        .await
+        .expect("create volume");
+
+        let snapshot = VolumeHostAgent::create_snapshot(
+            &service,
+            Request::new(CreateSnapshotRequest {
+                volume_id: "vol_1".to_string(),
+                snapshot_id: "snap_1".to_string(),
+            }),
+        )
+        .await
+        .expect("create snapshot")
+        .into_inner();
+        assert_eq!(snapshot.status, "available");
+        assert_eq!(snapshot.snapshot_id, "snap_1");
+
+        let restored = VolumeHostAgent::restore_snapshot(
+            &service,
+            Request::new(RestoreSnapshotRequest {
+                volume_id: "vol_1".to_string(),
+                snapshot_id: "snap_1".to_string(),
+            }),
+        )
+        .await
+        .expect("restore snapshot")
+        .into_inner();
+        assert_eq!(restored.status, "restored");
+
+        let deleted = VolumeHostAgent::delete_snapshot(
+            &service,
+            Request::new(DeleteSnapshotRequest {
+                volume_id: "vol_1".to_string(),
+                snapshot_id: "snap_1".to_string(),
+            }),
+        )
+        .await
+        .expect("delete snapshot")
+        .into_inner();
+        assert!(deleted.deleted);
+
+        let error = VolumeHostAgent::create_snapshot(
+            &service,
+            Request::new(CreateSnapshotRequest {
+                volume_id: "vol_missing".to_string(),
+                snapshot_id: "snap_2".to_string(),
+            }),
+        )
+        .await
+        .expect_err("unknown volume");
+        assert_eq!(error.code(), tonic::Code::NotFound);
+    }
+
+    #[tokio::test]
+    async fn grpc_health_reports_backend_state() {
+        let healthy = VolumeGrpcService {
+            state: mock_state(true),
+        };
+        let response = VolumeHostAgent::health(&healthy, Request::new(HealthRequest {}))
+            .await
+            .expect("grpc health")
+            .into_inner();
+        assert!(response.healthy);
+        assert_eq!(response.message, "backend=mock");
+
+        let degraded = VolumeGrpcService {
+            state: mock_state(false),
+        };
+        let response = VolumeHostAgent::health(&degraded, Request::new(HealthRequest {}))
+            .await
+            .expect("grpc health")
+            .into_inner();
+        assert!(!response.healthy);
+    }
+
+    #[test]
+    fn map_grpc_error_classifies_messages() {
+        assert_eq!(
+            map_grpc_error(anyhow!("volume not found: vol_1")).code(),
+            tonic::Code::NotFound
+        );
+        assert_eq!(
+            map_grpc_error(anyhow!("backend unavailable: ceph")).code(),
+            tonic::Code::Unavailable
+        );
+        assert_eq!(
+            map_grpc_error(anyhow!("configuration required")).code(),
+            tonic::Code::Unavailable
+        );
+        assert_eq!(
+            map_grpc_error(anyhow!("invalid argument: size")).code(),
+            tonic::Code::InvalidArgument
+        );
+        assert_eq!(
+            map_grpc_error(anyhow!("size must be positive")).code(),
+            tonic::Code::InvalidArgument
+        );
+        assert_eq!(
+            map_grpc_error(anyhow!("unexpected failure")).code(),
+            tonic::Code::Internal
+        );
+    }
+
+    #[test]
+    fn http_error_classifies_messages() {
+        assert_eq!(
+            http_error(anyhow!("volume not found: vol_1")).0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            http_error(anyhow!("backend unavailable: ceph")).0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            http_error(anyhow!("configuration required")).0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            http_error(anyhow!("invalid argument: size")).0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            http_error(anyhow!("size must be positive")).0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            http_error(anyhow!("unexpected failure")).0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[tokio::test]
+    async fn apply_desired_volumes_creates_and_deletes_matching_backend_state() {
+        let state = mock_state(true);
+        state
+            .backend
+            .create(&volume_spec("vol_old", 1))
+            .await
+            .expect("existing volume");
+        state
+            .backend
+            .create(&volume_spec("vol_gone", 1))
+            .await
+            .expect("existing volume");
+
+        let update = DesiredVolumesUpdate {
+            volumes: HashMap::from([
+                (
+                    "vol_new".to_string(),
+                    DesiredVolume {
+                        volume_id: "vol_new".to_string(),
+                        size_gb: 3,
+                        desired_state: String::new(),
+                    },
+                ),
+                (
+                    "vol_old".to_string(),
+                    DesiredVolume {
+                        volume_id: "vol_old".to_string(),
+                        size_gb: 1,
+                        desired_state: "DELETED".to_string(),
+                    },
+                ),
+                (
+                    "vol_absent".to_string(),
+                    DesiredVolume {
+                        volume_id: "vol_absent".to_string(),
+                        size_gb: 1,
+                        desired_state: "deleted".to_string(),
+                    },
+                ),
+            ]),
+            deleted_volumes: vec!["vol_gone".to_string(), "vol_also_absent".to_string()],
+        };
+
+        apply_desired_volumes(&state, update).await;
+
+        assert!(state.backend.exists("vol_new").await.expect("new volume"));
+        assert!(!state.backend.exists("vol_old").await.expect("old volume"));
+        assert!(!state.backend.exists("vol_gone").await.expect("gone volume"));
+    }
+
+    #[tokio::test]
+    async fn desired_state_listener_stops_when_nats_is_unreachable() {
+        let state = mock_state(true);
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            start_desired_state_listener("nats://127.0.0.1:1".to_string(), state),
+        )
+        .await
+        .expect("listener should return after connection failure");
+    }
 }

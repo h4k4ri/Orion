@@ -8,8 +8,16 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type sqlConn interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
 
 const schemaMigrationsLockKey int64 = 8_521_041
 
@@ -40,7 +48,10 @@ func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool, service string, mi
 		return fmt.Errorf("postgres acquire migration connection for %s: %w", service, err)
 	}
 	defer conn.Release()
+	return applyMigrations(ctx, conn, service, migrations, dir)
+}
 
+func applyMigrations(ctx context.Context, conn sqlConn, service string, migrations fs.FS, dir string) error {
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, schemaMigrationsLockKey); err != nil {
 		return fmt.Errorf("postgres acquire migration lock for %s: %w", service, err)
 	}

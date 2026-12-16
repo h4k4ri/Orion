@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log"
+	"strings"
 	"testing"
 
 	"github.com/horizon/orion/plugins/billing"
+	"github.com/horizon/orion/plugins/billing/store"
 	"github.com/horizon/orion/sdk/go/plugin"
 )
 
@@ -326,5 +331,45 @@ func TestEventConsumerIsRegisteredForBothSubscriptions(t *testing.T) {
 	}
 	if _, err := p.GetEventHandler(billing.EventResourceDeleted, billing.ContractVersion); err == nil {
 		t.Fatal("resource.deleted must not be subscribed")
+	}
+}
+
+func TestOpenStoreRejectsInvalidDatabaseURL(t *testing.T) {
+	t.Setenv(DatabaseEnv, "postgres://%zz@localhost/db")
+	if _, err := openStore(); err == nil {
+		t.Fatal("openStore with a malformed DatabaseEnv must fail")
+	}
+}
+
+func TestRunFailsWhenThePluginCannotListen(t *testing.T) {
+	t.Setenv(DatabaseEnv, "")
+	t.Setenv("ORION_PLUGIN_ENDPOINT", "missing-port")
+	err := run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "Failed to serve") {
+		t.Fatalf("run = %v, want a serve failure", err)
+	}
+	if activeStore == nil {
+		t.Fatal("run must open the store before serving")
+	}
+}
+
+type closeErrorStore struct{ store.Store }
+
+func (closeErrorStore) Close() error { return errors.New("close failed") }
+
+func TestCloseStoreLogsFailures(t *testing.T) {
+	previous := activeStore
+	activeStore = closeErrorStore{Store: store.NewMemory()}
+	t.Cleanup(func() { activeStore = previous })
+
+	var buffer bytes.Buffer
+	previousOutput := log.Writer()
+	log.SetOutput(&buffer)
+	t.Cleanup(func() { log.SetOutput(previousOutput) })
+
+	closeStore()
+
+	if !strings.Contains(buffer.String(), "close failed") {
+		t.Fatalf("close failure was not logged: %q", buffer.String())
 	}
 }

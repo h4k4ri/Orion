@@ -10,6 +10,7 @@ import (
 	"github.com/horizon/orion/services/orion-operation/internal/domain"
 	"github.com/horizon/orion/services/orion-operation/internal/ports"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -19,9 +20,23 @@ var errOpNotFound = errors.New("operation not found")
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+type pgxPool interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+type leaderConn interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Release()
+}
+
 type Store struct {
-	pool   *pgxpool.Pool
-	schema string
+	pool    pgxPool
+	schema  string
+	acquire func(context.Context) (leaderConn, error)
 }
 
 func (s *Store) q(t string) string {
@@ -32,7 +47,15 @@ func New(ctx context.Context, pool *pgxpool.Pool) (*Store, error) {
 	if err := kitpg.ApplyMigrations(ctx, pool, "orion-operation", migrationsFS, "migrations"); err != nil {
 		return nil, err
 	}
-	return &Store{pool: pool, schema: "orion_operation"}, nil
+	store := &Store{pool: pool, schema: "orion_operation"}
+	store.acquire = func(ctx context.Context) (leaderConn, error) {
+		conn, err := pool.Acquire(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return conn, nil
+	}
+	return store, nil
 }
 
 func (s *Store) CreateOperation(ctx context.Context, op domain.Operation) (bool, error) {
@@ -355,7 +378,7 @@ func (s *Store) MarkOutboxFailed(ctx context.Context, event ports.OutboxEventRec
 }
 
 func (s *Store) TryAcquireOutboxLeader(ctx context.Context) (ports.LeaderRelease, bool, error) {
-	conn, err := s.pool.Acquire(ctx)
+	conn, err := s.acquire(ctx)
 	if err != nil {
 		return nil, false, err
 	}

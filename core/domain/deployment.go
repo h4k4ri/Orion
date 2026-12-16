@@ -5,17 +5,17 @@ import (
 )
 
 type PluginDeployment struct {
-	ID            string
-	Name          string
-	PluginID      string
-	Replicas      int
-	Nodes         []string
-	Selector      map[string]string
-	Strategy      DeploymentStrategy
-	Template      PodTemplate
-	Status        DeploymentStatus
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID        string
+	Name      string
+	PluginID  string
+	Replicas  int
+	Nodes     []string
+	Selector  map[string]string
+	Strategy  DeploymentStrategy
+	Template  PodTemplate
+	Status    DeploymentStatus
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type DeploymentStrategy struct {
@@ -54,16 +54,16 @@ type Toleration struct {
 }
 
 type ContainerSpec struct {
-	Name            string
-	Image           string
-	Command         []string
-	Args            []string
-	Env             []EnvVar
-	Resources       ResourceRequirements
-	Ports           []ContainerPort
-	VolumeMounts    []VolumeMount
-	LivenessProbe   *Probe
-	ReadinessProbe  *Probe
+	Name           string
+	Image          string
+	Command        []string
+	Args           []string
+	Env            []EnvVar
+	Resources      ResourceRequirements
+	Ports          []ContainerPort
+	VolumeMounts   []VolumeMount
+	LivenessProbe  *Probe
+	ReadinessProbe *Probe
 }
 
 type EnvVar struct {
@@ -93,8 +93,8 @@ type ResourceRequirements struct {
 }
 
 type ResourceList struct {
-	CPU    string
-	Memory string
+	CPU     string
+	Memory  string
 	Storage string
 }
 
@@ -111,10 +111,10 @@ type VolumeMount struct {
 }
 
 type VolumeSpec struct {
-	Name     string
-	Type     string
-	Path     string
-	Secret   *SecretVolumeSource
+	Name      string
+	Type      string
+	Path      string
+	Secret    *SecretVolumeSource
 	ConfigMap *ConfigMapVolumeSource
 }
 
@@ -156,12 +156,12 @@ type TCPSocketAction struct {
 }
 
 type DeploymentStatus struct {
-	Replicas           int
-	ReadyReplicas      int
-	AvailableReplicas  int
+	Replicas            int
+	ReadyReplicas       int
+	AvailableReplicas   int
 	UnavailableReplicas int
-	UpdatedReplicas    int
-	Conditions         []DeploymentCondition
+	UpdatedReplicas     int
+	Conditions          []DeploymentCondition
 }
 
 type DeploymentCondition struct {
@@ -173,15 +173,15 @@ type DeploymentCondition struct {
 }
 
 type DaemonSet struct {
-	ID            string
-	Name          string
-	PluginID      string
-	Nodes         []string
-	Selector      map[string]string
-	Template      PodTemplate
-	Status        DaemonSetStatus
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID        string
+	Name      string
+	PluginID  string
+	Nodes     []string
+	Selector  map[string]string
+	Template  PodTemplate
+	Status    DaemonSetStatus
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type DaemonSetStatus struct {
@@ -192,28 +192,28 @@ type DaemonSetStatus struct {
 }
 
 type StatefulSet struct {
-	ID            string
-	Name          string
-	PluginID      string
-	Replicas      int
-	ServiceName   string
-	Selector      map[string]string
-	Template      PodTemplate
+	ID                   string
+	Name                 string
+	PluginID             string
+	Replicas             int
+	ServiceName          string
+	Selector             map[string]string
+	Template             PodTemplate
 	VolumeClaimTemplates []PersistentVolumeClaim
-	Status        StatefulSetStatus
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	Status               StatefulSetStatus
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
 type PersistentVolumeClaim struct {
-	Name        string
+	Name         string
 	StorageClass string
-	AccessMode  string
-	Capacity    string
+	AccessMode   string
+	Capacity     string
 }
 
 type StatefulSetStatus struct {
-	Replicas       int
+	Replicas        int
 	ReadyReplicas   int
 	CurrentReplicas int
 	UpdatedReplicas int

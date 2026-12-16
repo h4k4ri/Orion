@@ -18,11 +18,11 @@ type OIDCConfig struct {
 }
 
 type OIDCVerifier struct {
-	provider *oidc.Provider
-	verifier *oidc.IDTokenVerifier
-	config   *oauth2.Config
+	provider    *oidc.Provider
+	verifier    *oidc.IDTokenVerifier
+	config      *oauth2.Config
 	providerCtx context.Context
-	issuer   string
+	issuer      string
 }
 
 type UserInfo struct {
@@ -56,11 +56,11 @@ func NewOIDCVerifier(ctx context.Context, cfg OIDCConfig) (*OIDCVerifier, error)
 	}
 
 	return &OIDCVerifier{
-		provider:   provider,
-		verifier:   verifier,
-		config:     config,
+		provider:    provider,
+		verifier:    verifier,
+		config:      config,
 		providerCtx: ctx,
-		issuer:     cfg.IssuerURL,
+		issuer:      cfg.IssuerURL,
 	}, nil
 }
 
@@ -104,9 +104,9 @@ func (v *OIDCVerifier) GetUserInfo(ctx context.Context, token *oauth2.Token) (*U
 	}
 
 	var claims struct {
-		Email   string   `json:"email"`
-		Name    string   `json:"name"`
-		Groups  []string `json:"groups"`
+		Email  string   `json:"email"`
+		Name   string   `json:"name"`
+		Groups []string `json:"groups"`
 	}
 
 	if err := userInfo.Claims(&claims); err != nil {
@@ -145,14 +145,14 @@ type OIDCConfiguration struct {
 }
 
 type Claims struct {
-	Subject       string   `json:"sub"`
-	Email         string   `json:"email"`
-	EmailVerified bool     `json:"email_verified"`
-	Name          string   `json:"name"`
-	PreferredUsername string `json:"preferred_username"`
-	Groups        []string `json:"groups"`
-	TenantID      string   `json:"tenant_id"`
-	Roles         []string `json:"roles"`
+	Subject           string   `json:"sub"`
+	Email             string   `json:"email"`
+	EmailVerified     bool     `json:"email_verified"`
+	Name              string   `json:"name"`
+	PreferredUsername string   `json:"preferred_username"`
+	Groups            []string `json:"groups"`
+	TenantID          string   `json:"tenant_id"`
+	Roles             []string `json:"roles"`
 }
 
 func ParseRolesFromClaims(claims *Claims, roleClaim string) []string {
@@ -196,17 +196,17 @@ func MapExternalUserToLocal(oidcUser *UserInfo, tenantID string) *LocalUser {
 }
 
 type LocalUser struct {
-	ID           string
-	ExternalID   string
-	TenantID     string
-	Email        string
-	Name         string
-	Username     string
-	Groups       []string
-	Roles        []string
-	IsLocal      bool
-	LinkedAt     string
-	LastLoginAt  string
+	ID          string
+	ExternalID  string
+	TenantID    string
+	Email       string
+	Name        string
+	Username    string
+	Groups      []string
+	Roles       []string
+	IsLocal     bool
+	LinkedAt    string
+	LastLoginAt string
 }
 
 type TokenClaims struct {

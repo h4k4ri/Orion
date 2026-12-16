@@ -21,6 +21,7 @@ All notable changes to Orion are recorded here. The format follows [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- **Gate de testes primeiro e cobertura mínima de 80%**: `AGENTS.md` passa a exigir TDD (teste falhando antes da implementação) e cobertura mínima de 80% por pacote/módulo Go e no workspace Rust; adicionado `scripts/coverage-gate.py` e alvo `make coverage-gate`, com exclusão apenas de código gerado. Baseline atual segue abaixo da meta e deve ser reduzida de forma incremental sem aceitar código novo abaixo do gate.
 - **Roadmap Geral da Orion Cloud** (`docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md`): direção nativa (sem provider GCP, sem `gcloud` ou camada REST do Google), arquitetura-alvo, catálogo de domínios, distribuição `cloud` prevista e releases `0.0.1` a `0.0.9` com `-rc` e gate E2E em infraestrutura real; inclui diagramas D2/SVG em `docs/assets/` e página no `docs-site`.
 - **Limpeza de plano**: item 29 do roadmap v12 (`gcloud`/`terraform google`) marcado como cancelado/removido e substituído por E2E em infraestrutura Orion própria; referências a testes cloud GCP removidas do README e dos próximos passos.
 - **Padrão e índice documental**: `docs/README.md` define a nomenclatura `ORI-<EVENTO>-<NUMERO>-v<VERSAO>-<EE>-<TC>.md`, estados (`EE`), tipos de conteúdo (`TC`), versionamento e o índice dos documentos; os docs existentes foram reorganizados em `docs/plans`, `docs/specs`, `docs/refs`, `docs/guides` e `docs/reports` seguindo o padrão, com frontmatter e links atualizados.

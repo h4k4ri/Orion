@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log"
 	"regexp"
 	"strings"
 	"testing"
@@ -233,5 +236,62 @@ func TestPluginHandlersRoundTrip(t *testing.T) {
 	}
 	if afterDelete.Success || afterDelete.Error == nil || afterDelete.Error.Code != "NOT_FOUND" {
 		t.Fatalf("accessSecret after delete = %+v, want NOT_FOUND", afterDelete)
+	}
+}
+
+func TestRegisterFailsWhenTheStoreCannotOpen(t *testing.T) {
+	t.Setenv(DatabaseEnv, "postgres://%zz@localhost/db")
+	if err := register(newPlugin()); err == nil {
+		t.Fatal("register with an unusable DatabaseEnv must fail")
+	}
+}
+
+func TestWireReportsDuplicateServiceRegistration(t *testing.T) {
+	p := newPlugin()
+	noop := func(context.Context, *plugin.ServiceRequest) (*plugin.ServiceResponse, error) {
+		return &plugin.ServiceResponse{Success: true}, nil
+	}
+	if err := p.Service(secrets.ServiceManagerKind, secrets.ContractVersion).
+		Handle("accessSecret", noop).
+		Register(); err != nil {
+		t.Fatalf("pre-register service: %v", err)
+	}
+
+	err := wire(p, store.NewMemory())
+	if err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("wire = %v, want a duplicate registration error", err)
+	}
+}
+
+func TestRunFailsWhenThePluginCannotListen(t *testing.T) {
+	t.Setenv(DatabaseEnv, "")
+	t.Setenv("ORION_PLUGIN_ENDPOINT", "missing-port")
+	err := run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "Failed to serve") {
+		t.Fatalf("run = %v, want a serve failure", err)
+	}
+	if activeStore == nil {
+		t.Fatal("run must open the store before serving")
+	}
+}
+
+type closeErrorStore struct{ store.Store }
+
+func (closeErrorStore) Close() error { return errors.New("close failed") }
+
+func TestCloseStoreLogsFailures(t *testing.T) {
+	previous := activeStore
+	activeStore = closeErrorStore{Store: store.NewMemory()}
+	t.Cleanup(func() { activeStore = previous })
+
+	var buffer bytes.Buffer
+	previousOutput := log.Writer()
+	log.SetOutput(&buffer)
+	t.Cleanup(func() { log.SetOutput(previousOutput) })
+
+	closeStore()
+
+	if !strings.Contains(buffer.String(), "close failed") {
+		t.Fatalf("close failure was not logged: %q", buffer.String())
 	}
 }

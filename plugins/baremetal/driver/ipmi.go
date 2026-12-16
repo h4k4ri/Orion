@@ -12,10 +12,19 @@ import (
 	"github.com/horizon/orion/plugins/baremetal/bmc"
 )
 
+type ipmiClient interface {
+	GetChassisStatus() (*ipmi.GetChassisStatusResponse, error)
+	SetBootDevice(selector ipmi.BootDeviceSelector, bootType ipmi.BIOSBootType, persist bool) error
+	ChassisControl(control ipmi.ChassisControl) (*ipmi.ChassisControlResponse, error)
+	GetDeviceID() (*ipmi.GetDeviceIDResponse, error)
+	GetFRUs() ([]*ipmi.FRU, error)
+	Close() error
+}
+
 // ipmiDriver is a long-lived IPMI session. The session is protected because a
 // BMC connection is stateful and the plugin may receive concurrent requests.
 type ipmiDriver struct {
-	client *ipmi.Client
+	client ipmiClient
 	mu     sync.Mutex
 }
 

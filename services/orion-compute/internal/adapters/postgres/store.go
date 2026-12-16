@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/horizon/orion/libs/go/kit/compute"
@@ -18,9 +19,15 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+type database interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // Store implements ports.Store using PostgreSQL.
 type Store struct {
-	pool   *pgxpool.Pool
+	pool   database
 	schema string
 }
 

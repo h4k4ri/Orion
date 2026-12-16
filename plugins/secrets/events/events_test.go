@@ -62,3 +62,12 @@ func TestNewRotatedOmitsEmptyPreviousVersion(t *testing.T) {
 		t.Fatalf("data %s must omit previousVersion on first version", envelope.Data)
 	}
 }
+
+func TestDecodeRejectsMalformedEnvelopes(t *testing.T) {
+	if _, err := Decode([]byte(`{"type":`)); err == nil {
+		t.Fatal("Decode of malformed JSON must fail")
+	}
+	if _, err := Decode([]byte(`{"timestamp":"not-a-time"}`)); err == nil {
+		t.Fatal("Decode of an invalid timestamp must fail")
+	}
+}

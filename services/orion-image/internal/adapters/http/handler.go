@@ -1,7 +1,9 @@
 package httpadapter
 
 import (
+	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,12 +15,21 @@ import (
 	"github.com/horizon/orion/services/orion-image/internal/application"
 )
 
-type Handler struct {
-	logger  *slog.Logger
-	service *application.Service
+// ImageService is the image use-case surface consumed by the HTTP adapter.
+type ImageService interface {
+	ListImages(context.Context) []image.Image
+	GetImage(context.Context, string) (image.Image, error)
+	CreateImage(context.Context, image.Image) (image.Image, error)
+	UploadImage(context.Context, string, io.Reader) (image.Image, error)
+	DeleteImage(context.Context, string) error
 }
 
-func NewHandler(logger *slog.Logger, service *application.Service) *Handler {
+type Handler struct {
+	logger  *slog.Logger
+	service ImageService
+}
+
+func NewHandler(logger *slog.Logger, service ImageService) *Handler {
 	return &Handler{logger: logger, service: service}
 }
 

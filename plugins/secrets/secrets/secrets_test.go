@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"log"
+	"math"
 	"regexp"
 	"strings"
 	"testing"
@@ -310,3 +313,153 @@ func TestInvalidInputIsRejected(t *testing.T) {
 		})
 	}
 }
+
+var errStore = errors.New("store unavailable")
+
+type createErrorStore struct{ store.Store }
+
+func (createErrorStore) Create(context.Context, store.CreateSecret) (store.CreateResult, error) {
+	return store.CreateResult{}, errStore
+}
+
+type rotationErrorStore struct{ store.Store }
+
+func (rotationErrorStore) RecordRotation(context.Context, store.Rotation) error { return errStore }
+
+type deleteErrorStore struct{ store.Store }
+
+func (deleteErrorStore) Delete(context.Context, string, string) error { return errStore }
+
+type getErrorStore struct{ store.Store }
+
+func (getErrorStore) Get(context.Context, string, string) (store.Secret, error) {
+	return store.Secret{}, errStore
+}
+
+func TestJSONFallsBackToEmptyObject(t *testing.T) {
+	if got := string(JSON(map[string]string{"name": "db-password"})); got != `{"name":"db-password"}` {
+		t.Fatalf("JSON = %s", got)
+	}
+	if got := string(JSON(math.NaN())); got != "{}" {
+		t.Fatalf("JSON(NaN) = %q, want {}", got)
+	}
+}
+
+func TestNewFallsBackToDefaultClockAndLogger(t *testing.T) {
+	manager := New(store.NewMemory(), nil, nil)
+	resp, err := manager.HandleCreate(context.Background(), resourceRequest(t,
+		`{"name":"db-password","projectId":"proj-1","value":"value"}`))
+	if err != nil || !resp.Success {
+		t.Fatalf("HandleCreate = %+v, %v", resp, err)
+	}
+	if got := assertFields(t, resp.Result, "name", "projectId", "version")["version"]; got != "v1" {
+		t.Fatalf("version = %v, want v1", got)
+	}
+}
+
+func TestHandlerStoreFailuresAreReportedAsInternal(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemory()
+
+	createFailure := New(createErrorStore{Store: memory}, time.Now, testLogger())
+	resp, err := createFailure.HandleCreate(ctx, resourceRequest(t,
+		`{"name":"db-password","projectId":"proj-1","value":"value"}`))
+	if err != nil {
+		t.Fatalf("HandleCreate: %v", err)
+	}
+	if resp.Success || resp.Error == nil || resp.Error.Code != "INTERNAL" {
+		t.Fatalf("create failure = %+v, want INTERNAL", resp)
+	}
+
+	rotationFailure := New(rotationErrorStore{Store: memory}, time.Now, testLogger())
+	payload := `{"name":"db-password","projectId":"proj-1","value":"value"}`
+	if resp, err := rotationFailure.HandleCreate(ctx, resourceRequest(t, payload)); err != nil || !resp.Success {
+		t.Fatalf("first HandleCreate = %+v, %v", resp, err)
+	}
+	resp, err = rotationFailure.HandleCreate(ctx, resourceRequest(t, payload))
+	if err != nil {
+		t.Fatalf("HandleCreate: %v", err)
+	}
+	if resp.Success || resp.Error == nil || resp.Error.Code != "INTERNAL" {
+		t.Fatalf("rotation failure = %+v, want INTERNAL", resp)
+	}
+
+	deleteFailure := New(deleteErrorStore{Store: memory}, time.Now, testLogger())
+	resp, err = deleteFailure.HandleDelete(ctx, resourceRequest(t, `{"name":"db-password","projectId":"proj-1"}`))
+	if err != nil {
+		t.Fatalf("HandleDelete: %v", err)
+	}
+	if resp.Success || resp.Error == nil || resp.Error.Code != "INTERNAL" {
+		t.Fatalf("delete failure = %+v, want INTERNAL", resp)
+	}
+
+	accessFailure := New(getErrorStore{Store: memory}, time.Now, testLogger())
+	accessResp, err := accessFailure.HandleAccessSecret(ctx, serviceRequest(t, `{"name":"db-password","projectId":"proj-1"}`))
+	if err != nil {
+		t.Fatalf("HandleAccessSecret: %v", err)
+	}
+	if accessResp.Success || accessResp.Error == nil || accessResp.Error.Code != "INTERNAL" {
+		t.Fatalf("access failure = %+v, want INTERNAL", accessResp)
+	}
+}
+
+func TestDeleteRejectsInvalidKeys(t *testing.T) {
+	ctx := context.Background()
+	manager, _, _ := newTestManager()
+
+	cases := []struct {
+		payload string
+		code    string
+	}{
+		{`{"name":`, "INVALID_PAYLOAD"},
+		{`{"projectId":"proj-1"}`, "INVALID_ARGUMENT"},
+		{`{"name":"db-password"}`, "INVALID_ARGUMENT"},
+	}
+	for _, testCase := range cases {
+		resp, err := manager.HandleDelete(ctx, resourceRequest(t, testCase.payload))
+		if err != nil {
+			t.Fatalf("HandleDelete(%s): %v", testCase.payload, err)
+		}
+		if resp.Success || resp.Error == nil || resp.Error.Code != testCase.code {
+			t.Fatalf("HandleDelete(%s) = %+v, want %s", testCase.payload, resp, testCase.code)
+		}
+	}
+}
+
+func TestAccessSecretRejectsMissingProject(t *testing.T) {
+	ctx := context.Background()
+	manager, _, _ := newTestManager()
+
+	resp, err := manager.HandleAccessSecret(ctx, serviceRequest(t, `{"name":"db-password"}`))
+	if err != nil {
+		t.Fatalf("HandleAccessSecret: %v", err)
+	}
+	if resp.Success || resp.Error == nil || resp.Error.Code != "INVALID_ARGUMENT" {
+		t.Fatalf("HandleAccessSecret = %+v, want INVALID_ARGUMENT", resp)
+	}
+}
+
+func TestPendingRotationsAreCapped(t *testing.T) {
+	manager := New(store.NewMemory(), time.Now, testLogger())
+	rotation := store.Rotation{
+		ProjectID: "proj-1", Name: "db-password", Version: "v2", PreviousVersion: "v1", At: time.Now(),
+	}
+
+	for i := 0; i < maxPending+1; i++ {
+		manager.recordRotation(rotation, "secret-00000001")
+	}
+
+	pending := manager.PendingRotations()
+	if len(pending) != maxPending {
+		t.Fatalf("pending = %d, want the cap of %d", len(pending), maxPending)
+	}
+	var data events.Rotated
+	if err := json.Unmarshal(pending[len(pending)-1].Data, &data); err != nil {
+		t.Fatalf("decode data: %v", err)
+	}
+	if data.Name != "db-password" || data.Version != "v2" {
+		t.Fatalf("last pending envelope = %+v", data)
+	}
+}
+
+func testLogger() *log.Logger { return log.New(io.Discard, "", 0) }

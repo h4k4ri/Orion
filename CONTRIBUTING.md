@@ -36,8 +36,9 @@ make build      # compile control plane and host agents
    ```
    Common types: `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`.
 3. Make small, focused commits. Each commit should represent a single logical change.
-4. Write tests for any new behavior or bug fix.
-5. Run `make check` locally before opening the PR.
+4. Write the failing test(s) first for any new behavior or bug fix, then implement until green; never start by production code.
+5. Keep at least 80% coverage in every touched Go package/module and Rust crate (`make coverage-gate`); do not lower thresholds or weaken tests.
+6. Run `make check` and `make coverage-gate` locally before opening the PR.
 6. Open a Pull Request against `main` describing:
    - the problem you solve or the capability you add;
    - how you tested it;

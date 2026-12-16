@@ -880,4 +880,876 @@ mod tests {
         let _ = fs::remove_dir_all(&path);
         path
     }
+
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Mutex;
+
+    type RecordedRequests = Arc<Mutex<Vec<(String, String, String)>>>;
+
+    #[derive(Clone)]
+    struct MockHttpState {
+        requests: RecordedRequests,
+        list_status: StatusCode,
+        list_body: String,
+        binding_status: StatusCode,
+    }
+
+    async fn mock_http_handler(
+        State(state): State<MockHttpState>,
+        method: axum::http::Method,
+        uri: axum::http::Uri,
+        body: String,
+    ) -> axum::response::Response {
+        state.requests.lock().expect("request log").push((
+            method.to_string(),
+            uri.to_string(),
+            body,
+        ));
+        let (status, payload) = if method == axum::http::Method::GET && uri.path() == "/v1/ports" {
+            (state.list_status, state.list_body.clone())
+        } else {
+            (state.binding_status, "{}".to_string())
+        };
+        axum::response::Response::builder()
+            .status(status)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(payload))
+            .expect("mock response")
+    }
+
+    struct TestHttpServer {
+        url: String,
+        requests: RecordedRequests,
+        shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+    }
+
+    impl TestHttpServer {
+        fn start(list_status: StatusCode, list_body: &str, binding_status: StatusCode) -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+            listener
+                .set_nonblocking(true)
+                .expect("nonblocking mock server");
+            let addr = listener.local_addr().expect("mock server addr");
+            let requests: RecordedRequests = Arc::new(Mutex::new(Vec::new()));
+            let router = Router::new()
+                .fallback(mock_http_handler)
+                .with_state(MockHttpState {
+                    requests: Arc::clone(&requests),
+                    list_status,
+                    list_body: list_body.to_string(),
+                    binding_status,
+                });
+            let (shutdown, shutdown_rx) = tokio::sync::oneshot::channel();
+            thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("mock server runtime");
+                runtime.block_on(async move {
+                    let listener =
+                        tokio::net::TcpListener::from_std(listener).expect("mock listener");
+                    let _ = axum::serve(listener, router)
+                        .with_graceful_shutdown(async move {
+                            let _ = shutdown_rx.await;
+                        })
+                        .await;
+                });
+            });
+            Self {
+                url: format!("http://{addr}"),
+                requests,
+                shutdown: Some(shutdown),
+            }
+        }
+
+        fn requests(&self) -> Vec<(String, String, String)> {
+            self.requests.lock().expect("request log").clone()
+        }
+    }
+
+    impl Drop for TestHttpServer {
+        fn drop(&mut self) {
+            if let Some(shutdown) = self.shutdown.take() {
+                let _ = shutdown.send(());
+            }
+        }
+    }
+
+    struct FakeNetworkBackend {
+        bridge_result: Result<bool, String>,
+        allow_missing_calls: Arc<Mutex<Vec<bool>>>,
+    }
+
+    impl FakeNetworkBackend {
+        fn new(bridge_result: Result<bool, String>) -> Self {
+            Self {
+                bridge_result,
+                allow_missing_calls: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+    }
+
+    impl NetworkBackend for FakeNetworkBackend {
+        fn name(&self) -> &'static str {
+            "fake"
+        }
+
+        fn ensure_integration_bridge(&self, allow_missing: bool) -> anyhow::Result<bool> {
+            self.allow_missing_calls
+                .lock()
+                .expect("backend calls")
+                .push(allow_missing);
+            match &self.bridge_result {
+                Ok(value) => Ok(*value),
+                Err(message) => Err(anyhow!("{message}")),
+            }
+        }
+    }
+
+    fn unique_state_dir(label: &str) -> PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let suffix = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = env::temp_dir().join(format!("{label}-{}-{suffix}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        path
+    }
+
+    fn test_app_state(state_dir: &Path) -> AppState {
+        AppState {
+            host_id: "host-a".to_string(),
+            state_dir: state_dir.to_path_buf(),
+            status: Arc::new(RwLock::new(AgentStatus::default())),
+            backend_name: "fake".to_string(),
+        }
+    }
+
+    fn test_agent_config(
+        network_url: &str,
+        state_dir: &Path,
+        backend: Arc<dyn NetworkBackend>,
+    ) -> AgentConfig {
+        AgentConfig {
+            host_id: "host-a".to_string(),
+            network_url: network_url.to_string(),
+            nats_url: "nats://127.0.0.1:1".to_string(),
+            state_dir: state_dir.to_path_buf(),
+            reconcile_interval: Duration::from_secs(3600),
+            client: Client::builder()
+                .timeout(Duration::from_secs(5))
+                .pool_max_idle_per_host(0)
+                .build()
+                .expect("test http client"),
+            backend,
+        }
+    }
+
+    fn remote_port(id: &str, network_id: &str) -> RemotePort {
+        RemotePort {
+            id: id.to_string(),
+            network_id: network_id.to_string(),
+            device_id: format!("srv_{id}"),
+            device_owner: "compute:orion".to_string(),
+            binding_host_id: "host-a".to_string(),
+            mac_address: "fa:16:3e:00:00:01".to_string(),
+            fixed_ips: vec![FixedIP {
+                subnet_id: "subnet_a".to_string(),
+                ip_address: "10.0.0.10".to_string(),
+            }],
+            status: "down".to_string(),
+            vif_type: "ovs".to_string(),
+            vnic_type: "normal".to_string(),
+        }
+    }
+
+    fn port_payload(id: &str, network_id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "id": id,
+            "network_id": network_id,
+            "device_id": format!("srv_{id}"),
+            "device_owner": "compute:orion",
+            "binding_host_id": "host-a",
+            "mac_address": "fa:16:3e:00:00:01",
+            "fixed_ips": [{"subnet_id": "subnet_a", "ip_address": "10.0.0.10"}],
+            "status": "down",
+            "vif_type": "ovs",
+            "vnic_type": "normal"
+        })
+    }
+
+    fn ports_payload(ports: &[(&str, &str)]) -> String {
+        let ports: Vec<serde_json::Value> = ports
+            .iter()
+            .map(|(id, network_id)| port_payload(id, network_id))
+            .collect();
+        serde_json::json!({ "ports": ports }).to_string()
+    }
+
+    fn stored_port(id: &str, network_id: &str) -> PortState {
+        PortState {
+            id: id.to_string(),
+            network_id: network_id.to_string(),
+            device_id: String::new(),
+            device_owner: String::new(),
+            binding_host_id: "host-a".to_string(),
+            mac_address: String::new(),
+            fixed_ips: Vec::new(),
+            remote_status: "down".to_string(),
+            vif_type: "ovs".to_string(),
+            vnic_type: "normal".to_string(),
+            local_bridge: "br-int".to_string(),
+            local_status: "ready".to_string(),
+            observed_at_unix: 1,
+        }
+    }
+
+    fn stored_network(id: &str) -> NetworkState {
+        NetworkState {
+            id: id.to_string(),
+            host_id: "host-a".to_string(),
+            port_ids: vec!["port_1".to_string()],
+            local_bridge: "br-int".to_string(),
+            local_status: "ready".to_string(),
+            observed_at_unix: 1,
+        }
+    }
+
+    #[test]
+    fn build_desired_state_handles_empty_ports_and_pending_bridge() {
+        let desired = build_desired_state("host-a", &[], false, 11);
+
+        assert!(desired.ports.is_empty());
+        assert!(desired.networks.is_empty());
+    }
+
+    #[test]
+    fn build_desired_state_sorts_port_ids_per_network() {
+        let desired = build_desired_state(
+            "host-a",
+            &[
+                remote_port("port_b", "net_a"),
+                remote_port("port_a", "net_a"),
+                remote_port("port_c", "net_b"),
+            ],
+            false,
+            99,
+        );
+
+        assert_eq!(desired.ports.len(), 3);
+        assert_eq!(desired.networks.len(), 2);
+        let network_a = desired.networks.get("net_a").expect("network a");
+        assert_eq!(
+            network_a.port_ids,
+            vec!["port_a".to_string(), "port_b".to_string()]
+        );
+        assert_eq!(network_a.local_status, "pending");
+        assert_eq!(network_a.observed_at_unix, 99);
+        assert_eq!(desired.ports["port_c"].network_id, "net_b");
+        assert_eq!(desired.ports["port_a"].fixed_ips[0].ip_address, "10.0.0.10");
+    }
+
+    #[test]
+    fn state_path_helpers_join_components() {
+        let state_dir = Path::new("/tmp/network-state");
+
+        assert_eq!(
+            ports_dir(state_dir),
+            PathBuf::from("/tmp/network-state/ports")
+        );
+        assert_eq!(
+            networks_dir(state_dir),
+            PathBuf::from("/tmp/network-state/networks")
+        );
+        assert_eq!(state_file_name("port_1"), "port_1.json");
+    }
+
+    #[test]
+    fn trigger_labels_are_stable() {
+        assert_eq!(trigger_label(ReconcileTrigger::Startup), "startup");
+        assert_eq!(trigger_label(ReconcileTrigger::Timer), "timer");
+        assert_eq!(trigger_label(ReconcileTrigger::PortEvent), "port_event");
+    }
+
+    #[test]
+    fn trim_non_empty_rejects_blank_values() {
+        assert_eq!(trim_non_empty(Some("  host-a\n")), Some("host-a"));
+        assert_eq!(trim_non_empty(Some("   ")), None);
+        assert_eq!(trim_non_empty(None), None);
+    }
+
+    #[test]
+    fn now_unix_returns_current_epoch_seconds() {
+        assert!(now_unix() > 1_600_000_000);
+    }
+
+    #[test]
+    fn resolve_host_id_prefers_explicit_override() {
+        env::set_var("ORION_NETWORK_HOST_ID", "  explicit-host  ");
+
+        let resolved = resolve_host_id().expect("explicit host id");
+
+        env::remove_var("ORION_NETWORK_HOST_ID");
+        assert_eq!(resolved, "explicit-host");
+    }
+
+    #[test]
+    fn write_json_file_uses_pretty_encoding() {
+        let state_dir = unique_state_dir("network-write-json");
+        ensure_state_layout(&state_dir).expect("state layout");
+        let path = ports_dir(&state_dir).join(state_file_name("port_1"));
+
+        write_json_file(&path, &stored_port("port_1", "net_a")).expect("write marker");
+
+        let body = fs::read_to_string(&path).expect("read marker");
+        assert!(body.contains("\n  \"id\": \"port_1\""));
+        let decoded: PortState = read_json_file(&path).expect("decode marker");
+        assert_eq!(decoded.id, "port_1");
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn read_json_file_reports_invalid_payload() {
+        let state_dir = unique_state_dir("network-invalid-json");
+        fs::create_dir_all(&state_dir).expect("state dir");
+        let path = state_dir.join("broken.json");
+        fs::write(&path, "{not json").expect("broken marker");
+
+        let error = read_json_file::<PortState>(&path).expect_err("invalid payload");
+
+        assert!(error.to_string().contains("failed to decode"));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn load_collection_skips_non_json_entries() {
+        let state_dir = unique_state_dir("network-load-collection");
+        ensure_state_layout(&state_dir).expect("state layout");
+        write_json_file(
+            &ports_dir(&state_dir).join(state_file_name("port_1")),
+            &stored_port("port_1", "net_a"),
+        )
+        .expect("port marker");
+        fs::write(ports_dir(&state_dir).join("notes.txt"), "ignore me").expect("notes file");
+
+        let ports = load_collection::<PortState>(&ports_dir(&state_dir)).expect("load ports");
+
+        assert_eq!(ports.len(), 1);
+        assert_eq!(ports[0].id, "port_1");
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn load_collection_fails_when_directory_is_missing() {
+        let state_dir = unique_state_dir("network-missing-collection");
+
+        let error = load_collection::<PortState>(&ports_dir(&state_dir)).expect_err("missing dir");
+
+        assert!(error.to_string().contains("failed to read"));
+    }
+
+    #[test]
+    fn shared_status_roundtrips_and_survives_poisoning() {
+        let status = Arc::new(RwLock::new(AgentStatus::default()));
+
+        write_status(
+            &status,
+            AgentStatus {
+                last_trigger: "startup".to_string(),
+                managed_ports: 3,
+                ..Default::default()
+            },
+        );
+        let read = read_status(&status);
+        assert_eq!(read.last_trigger, "startup");
+        assert_eq!(read.managed_ports, 3);
+
+        let poisoned = Arc::clone(&status);
+        let _ = thread::spawn(move || {
+            let _guard = poisoned.write().expect("write guard");
+            panic!("poison status lock");
+        })
+        .join();
+
+        assert_eq!(read_status(&status).managed_ports, 0);
+        write_status(&status, AgentStatus::default());
+    }
+
+    #[tokio::test]
+    async fn health_reports_status_from_shared_state() {
+        let state_dir = unique_state_dir("network-health");
+        let state = test_app_state(&state_dir);
+
+        let healthy = health(State(state.clone())).await;
+        assert_eq!(healthy.status, "ok");
+        assert_eq!(healthy.host_id, "host-a");
+
+        write_status(
+            &state.status,
+            AgentStatus {
+                last_error: "bridge missing".to_string(),
+                last_reconcile_unix: 5,
+                ..Default::default()
+            },
+        );
+        let degraded = health(State(state)).await;
+        assert_eq!(degraded.status, "degraded");
+        assert_eq!(degraded.last_error, "bridge missing");
+        assert_eq!(degraded.last_reconcile_unix, 5);
+    }
+
+    #[tokio::test]
+    async fn list_ports_reads_persisted_markers() {
+        let state_dir = unique_state_dir("network-list-ports");
+        ensure_state_layout(&state_dir).expect("state layout");
+        write_json_file(
+            &ports_dir(&state_dir).join(state_file_name("port_1")),
+            &stored_port("port_1", "net_a"),
+        )
+        .expect("port 1");
+        write_json_file(
+            &ports_dir(&state_dir).join(state_file_name("port_2")),
+            &stored_port("port_2", "net_b"),
+        )
+        .expect("port 2");
+
+        let response = list_ports(State(test_app_state(&state_dir)))
+            .await
+            .expect("list ports");
+
+        assert_eq!(response.0.len(), 2);
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn list_ports_fails_when_state_directory_is_missing() {
+        let state_dir = unique_state_dir("network-list-ports-missing");
+
+        let (status, message) = list_ports(State(test_app_state(&state_dir)))
+            .await
+            .expect_err("missing state directory");
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(message.contains("failed to read"));
+    }
+
+    #[tokio::test]
+    async fn get_port_returns_marker_or_not_found() {
+        let state_dir = unique_state_dir("network-get-port");
+        ensure_state_layout(&state_dir).expect("state layout");
+        write_json_file(
+            &ports_dir(&state_dir).join(state_file_name("port_1")),
+            &stored_port("port_1", "net_a"),
+        )
+        .expect("port marker");
+        let state = test_app_state(&state_dir);
+
+        let found = get_port(State(state.clone()), AxumPath("port_1".to_string()))
+            .await
+            .expect("existing port");
+        assert_eq!(found.0.id, "port_1");
+
+        let (status, message) = get_port(State(state), AxumPath("port_missing".to_string()))
+            .await
+            .expect_err("missing port");
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(message.contains("port_missing"));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn get_port_reports_corrupt_marker_as_internal_error() {
+        let state_dir = unique_state_dir("network-corrupt-port");
+        ensure_state_layout(&state_dir).expect("state layout");
+        fs::write(
+            ports_dir(&state_dir).join(state_file_name("port_1")),
+            "{not json",
+        )
+        .expect("corrupt marker");
+        let state = test_app_state(&state_dir);
+
+        let (status, message) = get_port(State(state), AxumPath("port_1".to_string()))
+            .await
+            .expect_err("corrupt marker");
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(message.contains("failed to decode"));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn list_networks_reads_persisted_markers() {
+        let state_dir = unique_state_dir("network-list-networks");
+        ensure_state_layout(&state_dir).expect("state layout");
+        write_json_file(
+            &networks_dir(&state_dir).join(state_file_name("net_a")),
+            &stored_network("net_a"),
+        )
+        .expect("network marker");
+
+        let response = list_networks(State(test_app_state(&state_dir)))
+            .await
+            .expect("list networks");
+
+        assert_eq!(response.0.len(), 1);
+        assert_eq!(response.0[0].id, "net_a");
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn get_network_returns_marker_or_not_found() {
+        let state_dir = unique_state_dir("network-get-network");
+        ensure_state_layout(&state_dir).expect("state layout");
+        write_json_file(
+            &networks_dir(&state_dir).join(state_file_name("net_a")),
+            &stored_network("net_a"),
+        )
+        .expect("network marker");
+        let state = test_app_state(&state_dir);
+
+        let found = get_network(State(state.clone()), AxumPath("net_a".to_string()))
+            .await
+            .expect("existing network");
+        assert_eq!(found.0.id, "net_a");
+
+        let (status, message) = get_network(State(state), AxumPath("net_missing".to_string()))
+            .await
+            .expect_err("missing network");
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(message.contains("net_missing"));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn grpc_lookup_serves_persisted_state() {
+        let state_dir = unique_state_dir("network-grpc-lookup");
+        ensure_state_layout(&state_dir).expect("state layout");
+        write_json_file(
+            &ports_dir(&state_dir).join(state_file_name("port_1")),
+            &stored_port("port_1", "net_a"),
+        )
+        .expect("port marker");
+        write_json_file(
+            &networks_dir(&state_dir).join(state_file_name("net_a")),
+            &stored_network("net_a"),
+        )
+        .expect("network marker");
+        let service = NetworkGrpcService {
+            state: test_app_state(&state_dir),
+        };
+
+        let port = service
+            .get_port(Request::new(GetResourceRequest {
+                resource_id: "port_1".to_string(),
+            }))
+            .await
+            .expect("grpc port");
+        assert!(port.into_inner().exists);
+
+        let network = service
+            .get_network(Request::new(GetResourceRequest {
+                resource_id: "net_a".to_string(),
+            }))
+            .await
+            .expect("grpc network");
+        let decoded: NetworkState =
+            serde_json::from_slice(&network.into_inner().state_json).expect("network state");
+        assert_eq!(decoded.id, "net_a");
+
+        let missing = service
+            .get_port(Request::new(GetResourceRequest {
+                resource_id: "port_missing".to_string(),
+            }))
+            .await
+            .expect_err("missing resource");
+        assert_eq!(missing.code(), tonic::Code::NotFound);
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn grpc_lookup_maps_unreadable_state_to_internal() {
+        let state_dir = unique_state_dir("network-grpc-internal");
+        ensure_state_layout(&state_dir).expect("state layout");
+        fs::create_dir_all(ports_dir(&state_dir).join(state_file_name("port_dir")))
+            .expect("directory marker");
+        let service = NetworkGrpcService {
+            state: test_app_state(&state_dir),
+        };
+
+        let error = service
+            .get_port(Request::new(GetResourceRequest {
+                resource_id: "port_dir".to_string(),
+            }))
+            .await
+            .expect_err("unreadable resource");
+
+        assert_eq!(error.code(), tonic::Code::Internal);
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[tokio::test]
+    async fn grpc_health_reflects_last_error() {
+        let state_dir = unique_state_dir("network-grpc-health");
+        let service = NetworkGrpcService {
+            state: test_app_state(&state_dir),
+        };
+
+        let healthy = service
+            .health(Request::new(HealthRequest {}))
+            .await
+            .expect("grpc health");
+        assert!(healthy.into_inner().healthy);
+
+        write_status(
+            &service.state.status,
+            AgentStatus {
+                last_error: "boom".to_string(),
+                ..Default::default()
+            },
+        );
+        let degraded = service
+            .health(Request::new(HealthRequest {}))
+            .await
+            .expect("grpc health");
+        let degraded = degraded.into_inner();
+        assert!(!degraded.healthy);
+        assert_eq!(degraded.message, "boom");
+    }
+
+    #[tokio::test]
+    async fn metrics_exposes_reconcile_counter() {
+        let metrics = metrics().await;
+
+        assert!(metrics.contains("orion_network_agent_reconcile_total"));
+        assert!(metrics.contains("# TYPE orion_network_agent_reconcile_total counter"));
+    }
+
+    #[test]
+    fn internal_error_returns_server_error() {
+        let (status, message) = internal_error(anyhow!("disk exploded"));
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(message.contains("disk exploded"));
+    }
+
+    #[test]
+    fn reconcile_once_persists_state_and_reports_bindings() {
+        let server = TestHttpServer::start(
+            StatusCode::OK,
+            &ports_payload(&[("port_1", "net_a"), ("port_2", "net_a")]),
+            StatusCode::OK,
+        );
+        let state_dir = unique_state_dir("network-reconcile-success");
+        let backend = Arc::new(FakeNetworkBackend::new(Ok(true)));
+        let config = test_agent_config(&server.url, &state_dir, backend.clone());
+
+        let status = reconcile_once(&config, ReconcileTrigger::Startup, &AgentStatus::default())
+            .expect("reconcile");
+
+        assert_eq!(status.managed_ports, 2);
+        assert_eq!(status.managed_networks, 1);
+        assert!(status.bridge_ready);
+        assert!(status.last_error.is_empty());
+        assert_eq!(status.last_trigger, "startup");
+        assert_eq!(
+            backend
+                .allow_missing_calls
+                .lock()
+                .expect("calls")
+                .as_slice(),
+            &[false]
+        );
+
+        let requests = server.requests();
+        assert_eq!(requests[0].0, "GET");
+        assert_eq!(requests[0].1, "/v1/ports?binding_host_id=host-a");
+        assert_eq!(requests[1].1, "/v1/ports/port_1/binding");
+        assert_eq!(requests[2].1, "/v1/ports/port_2/binding");
+        for request in &requests[1..] {
+            assert!(request.2.contains("\"binding_status\":\"ready\""));
+            assert!(request.2.contains("\"binding_host_id\":\"host-a\""));
+        }
+
+        let persisted: PortState =
+            read_json_file(&ports_dir(&state_dir).join("port_1.json")).expect("persisted port");
+        assert_eq!(persisted.local_status, "ready");
+        assert!(networks_dir(&state_dir).join("net_a.json").exists());
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_allows_empty_binding_list_without_bridge() {
+        let server = TestHttpServer::start(StatusCode::OK, &ports_payload(&[]), StatusCode::OK);
+        let state_dir = unique_state_dir("network-reconcile-empty");
+        let backend = Arc::new(FakeNetworkBackend::new(Ok(false)));
+        let config = test_agent_config(&server.url, &state_dir, backend.clone());
+
+        let status = reconcile_once(&config, ReconcileTrigger::Timer, &AgentStatus::default())
+            .expect("reconcile");
+
+        assert_eq!(status.managed_ports, 0);
+        assert!(!status.bridge_ready);
+        assert!(status.last_error.is_empty());
+        assert_eq!(
+            backend
+                .allow_missing_calls
+                .lock()
+                .expect("calls")
+                .as_slice(),
+            &[true]
+        );
+        assert_eq!(server.requests().len(), 1);
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_marks_bridge_error_when_ports_need_it() {
+        let server = TestHttpServer::start(
+            StatusCode::OK,
+            &ports_payload(&[("port_1", "net_a")]),
+            StatusCode::OK,
+        );
+        let state_dir = unique_state_dir("network-reconcile-bridge-missing");
+        let backend = Arc::new(FakeNetworkBackend::new(Ok(false)));
+        let config = test_agent_config(&server.url, &state_dir, backend);
+
+        let status = reconcile_once(&config, ReconcileTrigger::Startup, &AgentStatus::default())
+            .expect("reconcile");
+
+        assert_eq!(status.managed_ports, 1);
+        assert!(!status.bridge_ready);
+        assert!(status.last_error.contains("OVS integration bridge"));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_sets_event_timestamp_for_port_events() {
+        let server = TestHttpServer::start(
+            StatusCode::OK,
+            &ports_payload(&[("port_1", "net_a")]),
+            StatusCode::OK,
+        );
+        let state_dir = unique_state_dir("network-reconcile-event");
+        let config = test_agent_config(
+            &server.url,
+            &state_dir,
+            Arc::new(FakeNetworkBackend::new(Ok(true))),
+        );
+        let previous = AgentStatus {
+            last_event_unix: 77,
+            ..Default::default()
+        };
+
+        let timer =
+            reconcile_once(&config, ReconcileTrigger::Timer, &previous).expect("timer reconcile");
+        assert_eq!(timer.last_event_unix, 77);
+        assert_eq!(timer.last_trigger, "timer");
+
+        let event = reconcile_once(&config, ReconcileTrigger::PortEvent, &previous)
+            .expect("event reconcile");
+        assert!(event.last_event_unix > 77);
+        assert_eq!(event.last_trigger, "port_event");
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_reports_backend_failure_to_network() {
+        let server = TestHttpServer::start(
+            StatusCode::OK,
+            &ports_payload(&[("port_1", "net_a")]),
+            StatusCode::OK,
+        );
+        let state_dir = unique_state_dir("network-reconcile-backend-failure");
+        let config = test_agent_config(
+            &server.url,
+            &state_dir,
+            Arc::new(FakeNetworkBackend::new(Err("ovs unavailable".to_string()))),
+        );
+
+        let error = reconcile_once(&config, ReconcileTrigger::Startup, &AgentStatus::default())
+            .expect_err("backend failure");
+
+        assert!(error.to_string().contains("ovs unavailable"));
+        let requests = server.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].1, "/v1/ports/port_1/binding");
+        assert!(requests[1].2.contains("\"binding_status\":\"error\""));
+        assert!(requests[1]
+            .2
+            .contains("\"binding_detail\":\"ovs unavailable\""));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_fails_when_network_listing_fails() {
+        let server = TestHttpServer::start(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &ports_payload(&[]),
+            StatusCode::OK,
+        );
+        let state_dir = unique_state_dir("network-reconcile-list-failure");
+        let config = test_agent_config(
+            &server.url,
+            &state_dir,
+            Arc::new(FakeNetworkBackend::new(Ok(true))),
+        );
+
+        let error = reconcile_once(&config, ReconcileTrigger::Startup, &AgentStatus::default())
+            .expect_err("network failure");
+
+        assert!(error.to_string().contains("status 503"));
+        assert_eq!(server.requests().len(), 1);
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_fails_on_invalid_listing_payload() {
+        let server = TestHttpServer::start(StatusCode::OK, "{not json", StatusCode::OK);
+        let state_dir = unique_state_dir("network-reconcile-invalid-payload");
+        let config = test_agent_config(
+            &server.url,
+            &state_dir,
+            Arc::new(FakeNetworkBackend::new(Ok(true))),
+        );
+
+        let error = reconcile_once(&config, ReconcileTrigger::Startup, &AgentStatus::default())
+            .expect_err("invalid payload");
+
+        assert!(error.to_string().contains("failed to decode"));
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn reconcile_once_fails_when_binding_report_fails() {
+        let server = TestHttpServer::start(
+            StatusCode::OK,
+            &ports_payload(&[("port_1", "net_a")]),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        );
+        let state_dir = unique_state_dir("network-reconcile-binding-failure");
+        let config = test_agent_config(
+            &server.url,
+            &state_dir,
+            Arc::new(FakeNetworkBackend::new(Ok(true))),
+        );
+
+        let error = reconcile_once(&config, ReconcileTrigger::Startup, &AgentStatus::default())
+            .expect_err("binding failure");
+
+        assert!(error
+            .to_string()
+            .contains("updating binding state for port port_1"));
+        assert!(ports_dir(&state_dir).join("port_1.json").exists());
+        let _ = fs::remove_dir_all(state_dir);
+    }
+
+    #[test]
+    fn report_ports_binding_state_skips_network_call_without_ports() {
+        let state_dir = unique_state_dir("network-report-empty");
+        let config = test_agent_config(
+            "http://127.0.0.1:1",
+            &state_dir,
+            Arc::new(FakeNetworkBackend::new(Ok(true))),
+        );
+
+        report_ports_binding_state(&config, &[], "ready", "").expect("empty report");
+    }
 }

@@ -15,6 +15,10 @@ test:
 test-e2e:
 	$(GO) test ./cli/orion-cli/cmd/orion-e2e
 
+.PHONY: coverage-gate
+coverage-gate:
+	python3 scripts/coverage-gate.py
+
 .PHONY: build
 build:
 	mkdir -p bin

@@ -206,3 +206,56 @@ func TestPostgresRequiresDSN(t *testing.T) {
 		t.Fatal("NewPostgres with empty dsn must fail")
 	}
 }
+
+func TestMemoryCreateDefaultsMissingClockAndType(t *testing.T) {
+	ctx := context.Background()
+	memory := NewMemory()
+
+	fresh, err := memory.Create(ctx, CreateSecret{ID: "secret-00000001", ProjectID: "proj-1", Name: "token", Value: "v1"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if fresh.Secret.CreatedAt.IsZero() || !fresh.Secret.UpdatedAt.Equal(fresh.Secret.CreatedAt) {
+		t.Fatalf("timestamps = created %s updated %s, want the current clock", fresh.Secret.CreatedAt, fresh.Secret.UpdatedAt)
+	}
+
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	rotated, err := memory.Create(ctx, CreateSecret{
+		ID: "secret-00000002", ProjectID: "proj-1", Name: "token",
+		Value: "v2", Type: "password", Now: at,
+	})
+	if err != nil {
+		t.Fatalf("Create(rotation): %v", err)
+	}
+	if !rotated.Rotated || rotated.Secret.Type != "password" || rotated.Secret.Version != "v2" {
+		t.Fatalf("rotation = %+v, want a v2 rotation with the requested type", rotated)
+	}
+}
+
+func TestMemoryCloseAndListOrdering(t *testing.T) {
+	ctx := context.Background()
+	memory := NewMemory()
+	if err := memory.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	for _, id := range []string{"secret-0000000b", "secret-0000000a"} {
+		if _, err := memory.Create(ctx, CreateSecret{
+			ID: id, ProjectID: "proj-1", Name: id, Value: "v", Now: at,
+		}); err != nil {
+			t.Fatalf("Create(%s): %v", id, err)
+		}
+	}
+
+	listed, err := memory.List(ctx, "proj-1")
+	if err != nil || len(listed) != 2 {
+		t.Fatalf("List = %+v, %v", listed, err)
+	}
+	if listed[0].ID != "secret-0000000a" || listed[1].ID != "secret-0000000b" {
+		t.Fatalf("List order = %s, %s, want id order on equal timestamps", listed[0].ID, listed[1].ID)
+	}
+	if all, err := memory.List(ctx, ""); err != nil || len(all) != 2 {
+		t.Fatalf("List(all) = %+v, %v", all, err)
+	}
+}

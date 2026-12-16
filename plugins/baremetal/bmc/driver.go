@@ -5,31 +5,31 @@ import "context"
 type PowerState string
 
 const (
-	PowerStateOn       PowerState = "on"
-	PowerStateOff      PowerState = "off"
-	PowerStateUnknown  PowerState = "unknown"
+	PowerStateOn      PowerState = "on"
+	PowerStateOff     PowerState = "off"
+	PowerStateUnknown PowerState = "unknown"
 )
 
 type BootDevice string
 
 const (
-	BootDevicePxe     BootDevice = "pxe"
-	BootDeviceDisk    BootDevice = "disk"
-	BootDeviceCdrom   BootDevice = "cdrom"
-	BootDeviceUsb     BootDevice = "usb"
-	BootDeviceBios    BootDevice = "bios"
-	BootDeviceNone    BootDevice = "none"
+	BootDevicePxe   BootDevice = "pxe"
+	BootDeviceDisk  BootDevice = "disk"
+	BootDeviceCdrom BootDevice = "cdrom"
+	BootDeviceUsb   BootDevice = "usb"
+	BootDeviceBios  BootDevice = "bios"
+	BootDeviceNone  BootDevice = "none"
 )
 
 type Inventory struct {
-	Manufacturer  string
-	Model         string
-	SerialNumber  string
+	Manufacturer    string
+	Model           string
+	SerialNumber    string
 	FirmwareVersion string
-	CPUCount      int
-	MemoryBytes   int64
-	NICCount      int
-	StorageCount  int
+	CPUCount        int
+	MemoryBytes     int64
+	NICCount        int
+	StorageCount    int
 }
 
 type Driver interface {

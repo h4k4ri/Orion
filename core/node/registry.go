@@ -10,10 +10,10 @@ import (
 type NodeStatus string
 
 const (
-	NodeStatusUnknown   NodeStatus = "unknown"
-	NodeStatusOnline    NodeStatus = "online"
-	NodeStatusOffline   NodeStatus = "offline"
-	NodeStatusDraining  NodeStatus = "draining"
+	NodeStatusUnknown  NodeStatus = "unknown"
+	NodeStatusOnline   NodeStatus = "online"
+	NodeStatusOffline  NodeStatus = "offline"
+	NodeStatusDraining NodeStatus = "draining"
 )
 
 type Node struct {
@@ -30,9 +30,9 @@ type Node struct {
 }
 
 type NodeResources struct {
-	CPU      int64
-	Memory   int64
-	Storage  int64
+	CPU       int64
+	Memory    int64
+	Storage   int64
 	Instances int
 }
 

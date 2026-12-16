@@ -9,6 +9,10 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	client := cli.NewClientFromEnv()
 	var cmd cli.CLI
 	ctx := kong.Parse(&cmd,
@@ -18,6 +22,7 @@ func main() {
 	)
 	if err := ctx.Run(client); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

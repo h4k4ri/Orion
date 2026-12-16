@@ -12,9 +12,9 @@ type Recorder struct {
 }
 
 type MethodMetrics struct {
-	Requests    atomic.Int64
-	Successes   atomic.Int64
-	Failures    atomic.Int64
+	Requests      atomic.Int64
+	Successes     atomic.Int64
+	Failures      atomic.Int64
 	TotalDuration atomic.Int64
 }
 

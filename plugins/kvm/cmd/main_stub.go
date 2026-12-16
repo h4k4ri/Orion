@@ -4,6 +4,8 @@ package main
 
 import "log"
 
+var fatalFunc = log.Fatal
+
 func main() {
-	log.Fatal("kvm plugin requires the libvirt build tag and libvirt/pkg-config dependencies; build with -tags libvirt")
+	fatalFunc("kvm plugin requires the libvirt build tag and libvirt/pkg-config dependencies; build with -tags libvirt")
 }

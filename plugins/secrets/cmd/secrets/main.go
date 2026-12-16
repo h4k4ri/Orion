@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"time"
@@ -75,24 +76,34 @@ func openStore() (store.Store, error) {
 }
 
 func main() {
+	if err := run(context.Background()); err != nil {
+		log.Fatalf("%v", err)
+	}
+}
+
+// run builds, wires and serves the plugin until ctx is cancelled.
+func run(ctx context.Context) error {
 	p := newPlugin()
 	if err := register(p); err != nil {
-		log.Fatalf("Secrets plugin registration failed: %v", err)
+		return fmt.Errorf("Secrets plugin registration failed: %w", err)
 	}
-	defer func() {
-		if activeStore != nil {
-			if err := activeStore.Close(); err != nil {
-				log.Printf("Secrets plugin store close failed: %v", err)
-			}
-		}
-	}()
+	defer closeStore()
 
 	endpoint := os.Getenv("ORION_PLUGIN_ENDPOINT")
 	if endpoint == "" {
 		endpoint = ":50051"
 	}
 	log.Printf("Secrets plugin starting on %s...", endpoint)
-	if err := p.Serve(context.Background(), endpoint); err != nil {
-		log.Fatalf("Failed to serve: %v", err)
+	if err := p.Serve(ctx, endpoint); err != nil {
+		return fmt.Errorf("Failed to serve: %w", err)
+	}
+	return nil
+}
+
+func closeStore() {
+	if activeStore != nil {
+		if err := activeStore.Close(); err != nil {
+			log.Printf("Secrets plugin store close failed: %v", err)
+		}
 	}
 }

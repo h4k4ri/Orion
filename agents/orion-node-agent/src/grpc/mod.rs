@@ -278,13 +278,12 @@ impl NodeAgentService for NodeAgentGrpcService {
         let request_id = get_request_id(&request);
         let span = tracing::info_span!("grpc.attach_volume", request_id = ?request_id);
         let metrics = self.metrics.clone();
-        let state = self.state.clone();
         let start = Instant::now();
 
         async move {
             metrics.inc_requests();
             let req = request.into_inner();
-            let result = Self::do_attach_volume(req, state).await;
+            let result = Self::do_attach_volume(req).await;
             let elapsed = start.elapsed().as_secs_f64();
             metrics.observe(elapsed, &result);
             match &result {
@@ -304,13 +303,12 @@ impl NodeAgentService for NodeAgentGrpcService {
         let request_id = get_request_id(&request);
         let span = tracing::info_span!("grpc.detach_volume", request_id = ?request_id);
         let metrics = self.metrics.clone();
-        let state = self.state.clone();
         let start = Instant::now();
 
         async move {
             metrics.inc_requests();
             let req = request.into_inner();
-            let result = Self::do_detach_volume(req, state).await;
+            let result = Self::do_detach_volume(req).await;
             let elapsed = start.elapsed().as_secs_f64();
             metrics.observe(elapsed, &result);
             match &result {
@@ -498,7 +496,6 @@ impl NodeAgentGrpcService {
 
     async fn do_attach_volume(
         req: crate::generated::node::AttachVolumeRequest,
-        state: AgentState,
     ) -> Result<Response<crate::generated::node::AttachVolumeResponse>, Status> {
         let instance_id = req
             .instance_id
@@ -518,7 +515,6 @@ impl NodeAgentGrpcService {
             device_path: device_path.clone(),
         };
 
-        let storage_dir = state.storage_dir.clone();
         let join_result = tokio::task::spawn_blocking(move || {
             crate::sync::attach_volume_sync(&instance_id, vol_req)
         })
@@ -545,7 +541,6 @@ impl NodeAgentGrpcService {
 
     async fn do_detach_volume(
         req: crate::generated::node::DetachVolumeRequest,
-        state: AgentState,
     ) -> Result<Response<crate::generated::node::DetachVolumeResponse>, Status> {
         let instance_id = req
             .instance_id
@@ -564,7 +559,6 @@ impl NodeAgentGrpcService {
             device_path: String::new(),
         };
 
-        let storage_dir = state.storage_dir.clone();
         let join_result = tokio::task::spawn_blocking(move || {
             crate::sync::detach_volume_sync(&instance_id, vol_req)
         })
@@ -585,5 +579,339 @@ impl NodeAgentGrpcService {
             )),
             Err(e) => Err(Status::internal(format!("task join error: {e}"))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generated::node::{
+        AttachVolumeRequest, BuildInstanceRequest, DestroyInstanceRequest, DetachVolumeRequest,
+        GetInventoryRequest, HeartbeatRequest, ImageSpec, InstanceSpec, Node,
+        ObserveInstanceRequest, PortSpec, RegisterNodeRequest,
+    };
+    use tonic::Code;
+
+    fn temp_state(tag: &str) -> AgentState {
+        let dir = std::env::temp_dir().join(format!(
+            "orion-node-agent-grpc-{tag}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        AgentState::new(dir)
+    }
+
+    fn service(tag: &str) -> NodeAgentGrpcService {
+        NodeAgentGrpcService::new(temp_state(tag))
+    }
+
+    fn unique_id(tag: &str) -> String {
+        format!("{tag}-{}", uuid::Uuid::new_v4())
+    }
+
+    fn with_request_id<T>(mut request: Request<T>, id: &str) -> Request<T> {
+        request
+            .metadata_mut()
+            .insert("x-request-id", id.parse().expect("metadata value"));
+        request
+    }
+
+    #[test]
+    fn grpc_metrics_render_prometheus_counters() {
+        let metrics = GrpcMetrics::new();
+        assert!(metrics.prometheus().contains("orion_grpc_requests_total 0"));
+
+        metrics.inc_requests();
+        metrics.inc_requests();
+        metrics.observe(0.5, &Ok::<_, Status>(Response::new(())));
+        metrics.observe(0.25, &Err::<Response<()>, _>(Status::internal("boom")));
+
+        let rendered = metrics.prometheus();
+        assert!(rendered.contains("orion_grpc_requests_total 2"));
+        assert!(rendered.contains("orion_grpc_errors_total 1"));
+        assert!(rendered.contains("orion_grpc_duration_micros_total 750000"));
+        assert!(rendered.contains("# TYPE orion_grpc_requests_total counter"));
+    }
+
+    #[test]
+    fn grpc_metrics_clamp_negative_durations() {
+        let metrics = GrpcMetrics::new();
+        metrics.observe(-1.0, &Ok::<_, Status>(Response::new(())));
+        assert!(metrics
+            .prometheus()
+            .contains("orion_grpc_duration_micros_total 0"));
+    }
+
+    #[test]
+    fn request_id_reads_both_metadata_keys() {
+        let plain = Request::new(());
+        assert_eq!(get_request_id(&plain), None);
+
+        let explicit = with_request_id(Request::new(()), "req-1");
+        assert_eq!(get_request_id(&explicit).as_deref(), Some("req-1"));
+
+        let mut fallback = Request::new(());
+        fallback
+            .metadata_mut()
+            .insert("request-id", "req-2".parse().expect("metadata value"));
+        assert_eq!(get_request_id(&fallback).as_deref(), Some("req-2"));
+    }
+
+    #[test]
+    fn code_to_status_covers_logged_codes() {
+        assert_eq!(code_to_status(Code::Ok), "ok");
+        assert_eq!(code_to_status(Code::InvalidArgument), "invalid_argument");
+        assert_eq!(code_to_status(Code::NotFound), "not_found");
+        assert_eq!(code_to_status(Code::Internal), "internal");
+        assert_eq!(code_to_status(Code::Unavailable), "unknown");
+    }
+
+    #[test]
+    fn service_exposes_metrics_handle() {
+        let service = service("handle");
+        let metrics = service.metrics();
+        let _server = service.into_service();
+        assert!(metrics.prometheus().contains("orion_grpc_requests_total"));
+    }
+
+    #[tokio::test]
+    async fn register_node_accepts_node_and_marks_libvirt_healthy() {
+        let service = service("register");
+        let request = with_request_id(
+            Request::new(RegisterNodeRequest {
+                node: Some(Node {
+                    id: Some(crate::common::v1::NodeId {
+                        value: "node-1".to_string(),
+                    }),
+                    ..Default::default()
+                }),
+            }),
+            "req-register",
+        );
+
+        let response = service.register_node(request).await.expect("register node");
+        let body = response.into_inner();
+        assert!(body.accepted);
+        assert!(body.message.is_empty());
+        assert_eq!(body.node_id.map(|id| id.value).as_deref(), Some("node-1"));
+        assert!(service.state.is_libvirt_healthy());
+        assert!(service
+            .metrics
+            .prometheus()
+            .contains("orion_grpc_requests_total 1"));
+    }
+
+    #[tokio::test]
+    async fn register_node_without_node_returns_empty_id() {
+        let service = service("register-empty");
+        let response = service
+            .register_node(Request::new(RegisterNodeRequest { node: None }))
+            .await
+            .expect("register node");
+        let body = response.into_inner();
+        assert!(body.accepted);
+        assert!(body.node_id.is_none());
+    }
+
+    #[tokio::test]
+    async fn heartbeat_acknowledges_and_records_heartbeat() {
+        let service = service("heartbeat");
+        let response = service
+            .heartbeat(with_request_id(
+                Request::new(HeartbeatRequest {
+                    node_id: Some(crate::common::v1::NodeId {
+                        value: "node-1".to_string(),
+                    }),
+                    ..Default::default()
+                }),
+                "req-heartbeat",
+            ))
+            .await
+            .expect("heartbeat");
+
+        let body = response.into_inner();
+        assert!(body.ok);
+        assert!(body.desired_updates.is_empty());
+        assert!(service.state.last_heartbeat_at.read().is_some());
+        assert!(service.state.is_libvirt_healthy());
+    }
+
+    #[tokio::test]
+    async fn get_inventory_reports_capacity_and_traits() {
+        let service = service("inventory");
+        let response = service
+            .get_inventory(Request::new(GetInventoryRequest { node_id: None }))
+            .await
+            .expect("inventory");
+        let body = response.into_inner();
+
+        let resources = body.resources.expect("resources");
+        assert_eq!(resources.cpu.expect("cpu").total, 64);
+        assert_eq!(resources.memory.expect("memory").total_mb, 262144);
+        assert_eq!(resources.disk.expect("disk").total_gb, 4096);
+
+        let traits = body.traits.expect("traits");
+        assert_eq!(traits.traits, vec!["KVM".to_string()]);
+        assert_eq!(traits.hypervisors, vec!["qemu".to_string()]);
+        assert_eq!(traits.network_capabilities, vec!["OVS".to_string()]);
+        assert_eq!(traits.storage_capabilities, vec!["LVM".to_string()]);
+        assert!(body.instances.is_empty());
+    }
+
+    #[tokio::test]
+    async fn health_reports_libvirt_connection_state() {
+        let service = service("health");
+        let response = service
+            .health(with_request_id(Request::new(()), "req-health"))
+            .await
+            .expect("health");
+        let body = response.into_inner();
+
+        assert_eq!(body.version, "0.1.0");
+        assert!(matches!(
+            body.libvirt_status.as_str(),
+            "connected" | "disconnected"
+        ));
+        assert_eq!(body.healthy, body.libvirt_status == "connected");
+        assert_eq!(service.state.is_libvirt_healthy(), body.healthy);
+    }
+
+    #[tokio::test]
+    async fn build_instance_reports_unresolvable_image() {
+        let service = service("build");
+        let request = Request::new(BuildInstanceRequest {
+            instance_id: Some(crate::common::v1::InstanceId {
+                value: unique_id("build"),
+            }),
+            host_id: Some(crate::common::v1::NodeId {
+                value: "host-1".to_string(),
+            }),
+            name: "web".to_string(),
+            spec: Some(InstanceSpec {
+                vcpus: 2,
+                memory_mb: 1024,
+                disk_gb: 8,
+                flavor_id: "small".to_string(),
+                image: Some(ImageSpec {
+                    id: Some(crate::common::v1::ResourceId {
+                        value: "img-missing".to_string(),
+                    }),
+                    source_path: String::new(),
+                    checksum_sha256: String::new(),
+                    size_bytes: 0,
+                    source_url: String::new(),
+                }),
+                ports: vec![PortSpec {
+                    id: Some(crate::common::v1::PortId {
+                        value: "port-1".to_string(),
+                    }),
+                    network_id: "net-1".to_string(),
+                    mac_address: "52:54:00:00:00:01".to_string(),
+                    fixed_ips: vec![],
+                    vlan_tag: 0,
+                }],
+                volumes: vec![],
+            }),
+        });
+
+        let error = service
+            .build_instance(request)
+            .await
+            .expect_err("image does not exist");
+        assert_eq!(error.code(), Code::Internal);
+        assert!(!error.message().is_empty());
+    }
+
+    #[tokio::test]
+    async fn build_instance_without_spec_fails_cleanly() {
+        let service = service("build-empty");
+        let request = Request::new(BuildInstanceRequest {
+            instance_id: None,
+            host_id: None,
+            name: "web".to_string(),
+            spec: None,
+        });
+
+        let error = service
+            .build_instance(request)
+            .await
+            .expect_err("missing image cannot be built");
+        assert_eq!(error.code(), Code::Internal);
+    }
+
+    #[tokio::test]
+    async fn destroy_instance_reports_consistent_outcome() {
+        let service = service("destroy");
+        let response = service
+            .destroy_instance(Request::new(DestroyInstanceRequest {
+                instance_id: Some(crate::common::v1::InstanceId {
+                    value: unique_id("destroy"),
+                }),
+                host_id: None,
+            }))
+            .await
+            .expect("destroy rpc");
+
+        let body = response.into_inner();
+        assert_eq!(body.success, body.error.is_empty());
+    }
+
+    #[tokio::test]
+    async fn observe_instance_reports_missing_domain() {
+        let service = service("observe");
+        let error = service
+            .observe_instance(Request::new(ObserveInstanceRequest {
+                instance_id: Some(crate::common::v1::InstanceId {
+                    value: unique_id("observe"),
+                }),
+                host_id: None,
+            }))
+            .await
+            .expect_err("unknown instance");
+
+        assert!(matches!(error.code(), Code::NotFound | Code::Internal));
+        assert!(!error.message().is_empty());
+    }
+
+    #[tokio::test]
+    async fn attach_volume_reports_consistent_outcome() {
+        let service = service("attach");
+        let response = service
+            .attach_volume(Request::new(AttachVolumeRequest {
+                instance_id: Some(crate::common::v1::InstanceId {
+                    value: unique_id("attach"),
+                }),
+                host_id: None,
+                volume_id: Some(crate::common::v1::VolumeId {
+                    value: "vol-1".to_string(),
+                }),
+                device_path: "/dev/orion-vol-1".to_string(),
+            }))
+            .await
+            .expect("attach rpc");
+
+        let body = response.into_inner();
+        assert_eq!(body.device_path, "/dev/orion-vol-1");
+        assert_eq!(body.success, body.error.is_empty());
+    }
+
+    #[tokio::test]
+    async fn detach_volume_reports_consistent_outcome() {
+        let service = service("detach");
+        let response = service
+            .detach_volume(Request::new(DetachVolumeRequest {
+                instance_id: Some(crate::common::v1::InstanceId {
+                    value: unique_id("detach"),
+                }),
+                host_id: None,
+                volume_id: Some(crate::common::v1::VolumeId {
+                    value: "vol-1".to_string(),
+                }),
+            }))
+            .await
+            .expect("detach rpc");
+
+        let body = response.into_inner();
+        assert_eq!(body.success, body.error.is_empty());
     }
 }

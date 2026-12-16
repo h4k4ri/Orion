@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/horizon/orion/libs/go/kit/natsx/idempotency"
 	"github.com/horizon/orion/services/orion-placement/internal/application"
 	"github.com/horizon/orion/services/orion-placement/internal/domain"
 )
 
 type CommandHandler struct {
 	service     *application.Service
-	idempotency *idempotency.Manager
+	idempotency idempotencyChecker
 }
 
-func NewCommandHandler(service *application.Service, manager *idempotency.Manager) *CommandHandler {
+type idempotencyChecker interface {
+	CheckAndMark(ctx context.Context, messageID, operationID, handler string) (bool, error)
+}
+
+func NewCommandHandler(service *application.Service, manager idempotencyChecker) *CommandHandler {
 	return &CommandHandler{
 		service:     service,
 		idempotency: manager,
