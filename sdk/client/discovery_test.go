@@ -1,8 +1,5 @@
 package orion
 
-// discovery_test.go covers the discovery routes: contracts, plugins,
-// providers, services and capabilities.
-
 import (
 	"encoding/json"
 	"net/http"

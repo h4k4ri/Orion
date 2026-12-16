@@ -5,8 +5,9 @@ Thanks for your interest in contributing to Orion. This project is an open sourc
 ## Where to start
 
 - Read the [`README.md`](README.md) to understand the purpose of the project.
-- Read [`docs/openstack-service-model.md`](docs/openstack-service-model.md) to see what Orion reuses from OpenStack and what it simplifies.
-- Read [`docs/execution-plan.md`](docs/execution-plan.md) to understand the phases and the recommended implementation order.
+- Read [`docs/README.md`](docs/README.md) for the documentation index and naming standard (`ORI-<EVENTO>-<NUMERO>-v<VERSAO>-<EE>-<TC>.md`).
+- Read [`docs/refs/ORI-REF-0002-v1.0-AP-ARQ.md`](docs/refs/ORI-REF-0002-v1.0-AP-ARQ.md) to see what Orion reuses from OpenStack and what it simplifies.
+- Read [`docs/plans/ORI-PLAN-0004-v1.0-EL-ARQ.md`](docs/plans/ORI-PLAN-0004-v1.0-EL-ARQ.md) to understand the phases and the recommended implementation order.
 - Browse open issues. Issues labeled `good first issue` are good entry points.
 - If you do not find an issue that fits, open a new one describing what you want to do before starting.
 

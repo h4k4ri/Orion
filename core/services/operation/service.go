@@ -12,7 +12,7 @@ import (
 
 type OperationService struct {
 	operationRepo ports.OperationRepository
-	resourceRepo ports.ResourceRepository
+	resourceRepo  ports.ResourceRepository
 }
 
 func NewOperationService(operationRepo ports.OperationRepository, resourceRepo ports.ResourceRepository) *OperationService {
@@ -23,15 +23,15 @@ func NewOperationService(operationRepo ports.OperationRepository, resourceRepo p
 }
 
 type CreateOperationRequest struct {
-	RequestID     string
+	RequestID      string
 	IdempotencyKey string
-	TenantID     string
-	ProjectID    string
-	ResourceID   string
-	ProviderID   string
-	OperationName string
-	MaxAttempts  int
-	Payload      []byte
+	TenantID       string
+	ProjectID      string
+	ResourceID     string
+	ProviderID     string
+	OperationName  string
+	MaxAttempts    int
+	Payload        []byte
 }
 
 func (s *OperationService) CreateOperation(ctx context.Context, req *CreateOperationRequest) (*domain.Operation, error) {
@@ -48,19 +48,19 @@ func (s *OperationService) CreateOperation(ctx context.Context, req *CreateOpera
 	}
 
 	op := &domain.Operation{
-		OperationID:    uuid.New().String(),
-		RequestID:     req.RequestID,
-		IdempotencyKey: req.IdempotencyKey,
-		TenantID:      req.TenantID,
-		ProjectID:     req.ProjectID,
-		Resource:      req.ResourceID,
+		OperationID:     uuid.New().String(),
+		RequestID:       req.RequestID,
+		IdempotencyKey:  req.IdempotencyKey,
+		TenantID:        req.TenantID,
+		ProjectID:       req.ProjectID,
+		Resource:        req.ResourceID,
 		ResourceVersion: resource.Version,
-		ProviderID:    req.ProviderID,
-		OperationName: req.OperationName,
-		State:         domain.OperationStatePending,
-		Attempt:       1,
-		MaxAttempts:   req.MaxAttempts,
-		CreatedAt:     time.Now(),
+		ProviderID:      req.ProviderID,
+		OperationName:   req.OperationName,
+		State:           domain.OperationStatePending,
+		Attempt:         1,
+		MaxAttempts:     req.MaxAttempts,
+		CreatedAt:       time.Now(),
 	}
 
 	if err := s.operationRepo.Create(ctx, op); err != nil {
@@ -74,9 +74,8 @@ func (s *OperationService) GetOperation(ctx context.Context, operationID string)
 	return s.operationRepo.Get(ctx, operationID)
 }
 
-// GetByIdempotencyKey returns the operation recorded for key, if any. It is
-// the single lookup used by callers that need request-level idempotency (for
-// example POST /resources with an Idempotency-Key header).
+// GetByIdempotencyKey returns the operation recorded for key and is the single
+// lookup used for request-level idempotency.
 func (s *OperationService) GetByIdempotencyKey(ctx context.Context, key string) (*domain.Operation, error) {
 	if key == "" {
 		return nil, fmt.Errorf("idempotency key is required")

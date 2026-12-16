@@ -115,8 +115,7 @@ func (s *RelationshipService) GetRelationship(ctx context.Context, id string) (*
 	return toRelationshipResponse(rel), nil
 }
 
-// Attach starts the attach saga through the saga executor. The executor
-// validates the relationship state and runs steps and compensation.
+// Attach starts the attach saga through the saga executor.
 func (s *RelationshipService) Attach(ctx context.Context, relationshipID string) (*domain.RelationshipExecution, error) {
 	if s.sagaExecutor == nil {
 		return nil, fmt.Errorf("saga executor is not configured")
@@ -124,8 +123,7 @@ func (s *RelationshipService) Attach(ctx context.Context, relationshipID string)
 	return s.sagaExecutor.AttachResources(ctx, relationshipID)
 }
 
-// Detach starts the detach saga through the saga executor. The executor
-// validates the relationship state and runs steps and compensation.
+// Detach starts the detach saga through the saga executor.
 func (s *RelationshipService) Detach(ctx context.Context, relationshipID string) (*domain.RelationshipExecution, error) {
 	if s.sagaExecutor == nil {
 		return nil, fmt.Errorf("saga executor is not configured")

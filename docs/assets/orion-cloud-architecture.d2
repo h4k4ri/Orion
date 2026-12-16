@@ -1,0 +1,82 @@
+direction: right
+
+classes: {
+  client: {
+    style: {fill: "#FFFFFF"; stroke: "#0369A1"; border-radius: 12; stroke-width: 2}
+  }
+  kernel: {
+    style: {fill: "#F1F5F9"; stroke: "#2563EB"; border-radius: 12; stroke-width: 2}
+  }
+  domain: {
+    style: {fill: "#FFFFFF"; stroke: "#2563EB"; border-radius: 12; stroke-width: 2}
+  }
+  provider: {
+    style: {fill: "#FFFFFF"; stroke: "#B45309"; border-radius: 12; stroke-width: 2}
+  }
+  infra: {
+    style: {fill: "#FFFFFF"; stroke: "#047857"; border-radius: 12; stroke-width: 2}
+  }
+  observability: {
+    style: {fill: "#FFFFFF"; stroke: "#047857"; border-radius: 12; stroke-width: 2}
+  }
+  security: {
+    style: {fill: "#FFFFFF"; stroke: "#BE123C"; border-radius: 12; stroke-width: 2}
+  }
+}
+
+clients: "Portal · API · CLI · SDK · Terraform" {
+  class: client
+  icon: icons/web.svg
+}
+
+microkernel: "Orion Microkernel" {
+  class: kernel
+
+  contracts: "Contract Registry"
+  plugins: "Plugin Registry"
+  bus: "Service Bus"
+  workflows: "Workflow Engine"
+  events: "Event Bus"
+  state: "State Management"
+  reconcile: "Reconciliation"
+  policy: "Policy Enforcement" {
+    class: security
+  }
+}
+
+domains: "Domínios nativos" {
+  compute: "Compute" { class: domain; icon: icons/server.svg }
+  storage: "Storage" { class: domain; icon: icons/storage.svg }
+  networking: "Networking" { class: domain; icon: icons/network.svg }
+  lb: "Load Balancing" { class: domain }
+  placement: "Placement · Autoscaling" { class: domain }
+  security: "Security · Guest Manager" { class: security; icon: icons/lock.svg }
+  observability: "Observability · Billing · Backup/DR" { class: observability; icon: icons/monitor.svg }
+}
+
+providers: "Infrastructure Providers" {
+  class: provider
+  virt: "KVM / QEMU" { icon: icons/server.svg }
+  storage_providers: "Ceph · ZFS" { icon: icons/storage.svg }
+  network_providers: "OVN/OVS · FRRouting · Envoy" { icon: icons/network.svg }
+  secrets: "OpenBao" { icon: icons/lock.svg }
+  agents: "Host Agents · Guest Agents" { icon: icons/worker.svg }
+}
+
+infra: "Infraestrutura física própria" {
+  class: infra
+  compute_nodes: "Compute Nodes" { icon: icons/server.svg }
+  storage_nodes: "Storage Nodes" { icon: icons/database.svg }
+  network_nodes: "Network Nodes" { icon: icons/network.svg }
+}
+
+# Fluxo principal
+clients -> microkernel: "API nativa / eventos"
+microkernel -> domains: "contratos · plugins · workflows"
+domains -> providers: "estado desejado / reconciliação"
+providers -> infra: "execução real"
+
+# Fluxos transversais
+microkernel.events -> domains.observability: "eventos" {style.stroke-dash: 4}
+microkernel.reconcile -> providers: "reconciliar" {style.stroke-dash: 4}
+domains.observability -> microkernel.events: "telemetria / billing" {style.stroke-dash: 4}

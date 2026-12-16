@@ -1,0 +1,73 @@
+direction: right
+
+classes: {
+  release: {
+    style: {fill: "#FFFFFF"; stroke: "#2563EB"; border-radius: 12; stroke-width: 2; font-color: "#172033"}
+  }
+  prerelease: {
+    style: {fill: "#F1F5F9"; stroke: "#64748B"; border-radius: 12; stroke-width: 2; font-color: "#172033"}
+  }
+  proof: {
+    style: {fill: "#FFFFFF"; stroke: "#047857"; border-radius: 12; stroke-width: 2; font-color: "#172033"}
+  }
+}
+
+foundation: "0.0.1-rc → 0.0.1\nCloud Foundation" {
+  class: release
+  note: "Kernel v12 · workflows · controllers\nreconciliação · distribuição cloud"
+}
+
+compute: "0.0.2-rc → 0.0.2\nCompute" {
+  class: release
+  note: "VMs KVM · flavors · templates\nmetadata · serial console"
+}
+
+elastic: "0.0.3-rc → 0.0.3\nElastic Compute" {
+  class: release
+  note: "Instance Groups · autoscaling\nautohealing · rolling updates"
+}
+
+storage: "0.0.4-rc → 0.0.4\nStorage" {
+  class: release
+  note: "Block · snapshots · QoS\nreplicação · backup/DR"
+}
+
+networking: "0.0.5-rc → 0.0.5\nNetworking" {
+  class: release
+  note: "VPC · BGP · NAT · VPN\nload balancing · DNS"
+}
+
+distributed: "0.0.6-rc → 0.0.6\nDistributed Cloud" {
+  class: release
+  note: "Regiões · zonas · HA\nplacement multi-cell"
+}
+
+enterprise: "0.0.7-rc → 0.0.7\nEnterprise" {
+  class: release
+  note: "Shielded/Confidential · dedicated hosts\nreservas · gestão de acesso"
+}
+
+operations: "0.0.8-rc → 0.0.8\nCloud Operations" {
+  class: release
+  note: "Guest manager · monitoring/logging\nadvisor · billing"
+}
+
+production: "0.0.9-rc → 0.0.9\nProduction Readiness" {
+  class: release
+  note: "Conformidade · performance\nresiliência · escala"
+}
+
+e2e_gate: "Gate de saída de cada release\nE2E em infraestrutura real" {
+  class: proof
+  shape: diamond
+}
+
+foundation -> compute: "E2E verde"
+compute -> elastic: "E2E verde"
+elastic -> storage: "E2E verde"
+storage -> networking: "E2E verde"
+networking -> distributed: "E2E verde"
+distributed -> enterprise: "E2E verde"
+enterprise -> operations: "E2E verde"
+operations -> production: "E2E verde"
+production -> e2e_gate: "critérios de estabilidade"

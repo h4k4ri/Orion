@@ -60,7 +60,6 @@ func (s *Store) FindUserByUsername(ctx context.Context, username string) (domain
 		return domain.User{}, domain.BootstrapData{}, false
 	}
 
-	// load project roles
 	const qPR = `
 		SELECT upr.project_id, upr.role, p.name
 		FROM orion_identity.identity_user_project_roles upr
@@ -86,7 +85,6 @@ func (s *Store) FindUserByUsername(ctx context.Context, username string) (domain
 		return domain.User{}, domain.BootstrapData{}, false
 	}
 
-	// load system roles
 	const qSR = `SELECT role FROM orion_identity.identity_user_system_roles WHERE user_id = $1`
 	sysRows, err := s.pool.Query(ctx, qSR, u.ID)
 	if err != nil {

@@ -97,10 +97,6 @@ func (e *PluginExecutor) invokeResource(ctx context.Context, providerID, kind, v
 	}, nil
 }
 
-// ExecuteResourceOperation was removed: operation creation and idempotency
-// live in OperationService, and resource lifecycle execution lives in
-// ResourceRuntime, which records every operation through OperationService.
-
 func (e *PluginExecutor) AttachResources(ctx context.Context, relationshipID string) (*domain.RelationshipExecution, error) {
 	rel, err := e.relationshipRepo.Get(ctx, relationshipID)
 	if err != nil {
@@ -336,9 +332,6 @@ func (e *PluginExecutor) InvokeRelationshipStep(ctx context.Context, step *domai
 			"target_resource_id": target.ExternalID,
 		},
 	}
-	// The plugin wire protocol carries relationship participant IDs in
-	// metadata while the payload remains provider-contract data.
-	// InvokeRequest is extended at the adapter boundary where available.
 
 	resp, err := plugin.Client.Invoke(ctx, req)
 	if err != nil {

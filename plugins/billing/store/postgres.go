@@ -286,7 +286,6 @@ func scanInvoice(row rowScanner) (Invoice, error) {
 	return invoice, nil
 }
 
-// isNotFound reports whether the database error means "no row".
 func isNotFound(err error) bool {
 	return errors.Is(err, pgx.ErrNoRows)
 }

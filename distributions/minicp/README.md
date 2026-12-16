@@ -3,6 +3,10 @@
 Fundação do **mini-cp** sobre o Orion: o mini-cp é um *consumidor* da API
 v12 — ele não executa os serviços de workload do control plane.
 
+> O modelo de integração acordado (minicp consumindo a API v12 por um
+> deployer `orion` próprio, via `sdk/client`) está em
+> [`docs/specs/ORI-SPEC-0001-v1.0-AP-ARQ.md`](../../docs/specs/ORI-SPEC-0001-v1.0-AP-ARQ.md).
+
 ```bash
 docker compose -f docker-compose.dev.yml -f distributions/minicp/compose.yaml up -d
 ```
@@ -26,7 +30,7 @@ docker compose -f docker-compose.dev.yml -f distributions/minicp/compose.yaml up
   executa workloads — esses serviços pertencem ao perfil `private-cloud`.
 - Agents Rust distribuídos: o `orion-node-agent` já vem da base e os
   `network`/`volume host agent` são de hosts de borda
-  (`docs/two-vm-install.md`), não fazem parte de uma fundação de control plane.
+  (`docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md`), não fazem parte de uma fundação de control plane.
 - Sem `orion-compute`/`orion-volume`, as rotas **pré-v12** de servidores e
   volumes (`/v1/servers`, `/v1/volumes`) respondem erro de upstream — o
   mini-cp deve usar as rotas v12 da tabela abaixo.
@@ -41,7 +45,7 @@ O `orion-api` deste perfil expõe o microkernel v12 em `/v1`:
 | `GET|POST /v1/plugins`, `GET|DELETE /v1/plugins/{id}` | registro/health dos plugins |
 | `GET|POST /v1/providers`, `DELETE /v1/providers/{id}` | provedores apontando para plugins |
 | `POST /v1/resources`, `GET /v1/resources…`, `POST /v1/resources/{id}/actions/{action}` | CRUD/lifecycle genérico de resources |
-| `GET /v1/operations/{id}`, `POST /v1/operations/{id}/cancel` | operações |
+| `GET /v1/operations?resourceId=...`, `GET /v1/operations/{id}`, `POST /v1/operations/{id}/cancel` | operações (criação devolve `resource.operationId`) |
 | `POST /v1/services/{ns}/{name}/{ver}/invoke/{method}` | invocação de serviços de contrato |
 | `POST /v1/workflows/{ns}/{name}/{ver}/executions` + `/v1/executions/{id}` | workflows/execuções |
 | `GET /v1/services`, `GET /v1/capabilities` | descoberta agregada |

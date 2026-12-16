@@ -46,14 +46,12 @@ type RegisteredPlugin struct {
 	LastHeartbeat time.Time
 	// Endpoint is the address the plugin registered with (the same value used
 	// to dial Conn). It is immutable after Register.
-	Endpoint string
-	// HealthState is one of HealthUnknown, HealthHealthy or HealthUnhealthy.
+	Endpoint    string
 	HealthState string
 	// LastHealthCheck is when HealthState/HealthMessage were last recorded;
 	// it stays zero until the first health check runs.
 	LastHealthCheck time.Time
-	// HealthMessage carries the detail message of the last health check.
-	HealthMessage string
+	HealthMessage   string
 	// NormalizedRequires holds the manifest requires as sorted, deduplicated
 	// "kind@version" keys.
 	NormalizedRequires []string
@@ -123,13 +121,10 @@ func validContractKind(kind string) bool {
 	return kindNamespacePattern.MatchString(kind[:separator]) && kindNamePattern.MatchString(kind[separator+1:])
 }
 
-// contractKey normalizes a contract as "kind@version".
 func contractKey(kind, version string) string {
 	return kind + "@" + version
 }
 
-// normalizeRequires returns manifest requires as sorted, deduplicated
-// "kind@version" keys.
 func normalizeRequires(requires []domain.ContractDeclaration) []string {
 	if len(requires) == 0 {
 		return nil
@@ -336,8 +331,7 @@ func (r *PluginRegistry) UpdateHeartbeat(ctx context.Context, pluginID string) e
 }
 
 // SetHealth records the health state and message for pluginID and stamps
-// LastHealthCheck with the current time. It runs under the registry lock, the
-// same lock that guards every other RegisteredPlugin mutation.
+// LastHealthCheck.
 func (r *PluginRegistry) SetHealth(pluginID, state, message string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -352,9 +346,8 @@ func (r *PluginRegistry) SetHealth(pluginID, state, message string) error {
 	return nil
 }
 
-// Health returns copies of the recorded health state, detail message and
-// timestamp for pluginID (strings and time.Time are values, so no internal
-// pointer escapes). It returns an error when the plugin is not registered.
+// Health returns the recorded health state, detail message and timestamp for
+// pluginID, or an error when the plugin is not registered.
 func (r *PluginRegistry) Health(pluginID string) (state string, message string, lastCheck time.Time, err error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

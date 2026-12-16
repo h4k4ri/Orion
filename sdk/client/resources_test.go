@@ -1,8 +1,5 @@
 package orion
 
-// resources_test.go checks that the resource and operation methods hit the
-// routes of handler_v12.go with the right method, headers and bodies.
-
 import (
 	"encoding/json"
 	"net/http"
@@ -90,7 +87,6 @@ func TestResourceGetListUpdateDelete(t *testing.T) {
 	})
 	c := newClient(t, srv, Config{})
 
-	// Get
 	resource, err := c.Resources.Get("res-1")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
@@ -99,7 +95,6 @@ func TestResourceGetListUpdateDelete(t *testing.T) {
 		t.Fatalf("unexpected resource: %+v", resource)
 	}
 
-	// List with filters
 	items, err := c.Resources.List("orion.io/test.widget", "proj-1")
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -108,7 +103,6 @@ func TestResourceGetListUpdateDelete(t *testing.T) {
 		t.Fatalf("unexpected list: %+v", items)
 	}
 
-	// Update
 	updated, err := c.Resources.Update("res-1", json.RawMessage(`{"size":2}`))
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -117,7 +111,6 @@ func TestResourceGetListUpdateDelete(t *testing.T) {
 		t.Fatalf("unexpected updated resource: %+v", updated)
 	}
 
-	// Delete
 	if err := c.Resources.Delete("res-1"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -206,6 +199,31 @@ func TestResourceActionWithoutSpec(t *testing.T) {
 	}
 	if h := got.Header.Get("Idempotency-Key"); h != "" {
 		t.Fatalf("Idempotency-Key = %q, want empty", h)
+	}
+}
+
+func TestOperationsListByResource(t *testing.T) {
+	var rec recorder
+	srv := stub(t, &rec, always(http.StatusOK, `{"operations":[`+fixtureOperation+`]}`))
+	c := newClient(t, srv, Config{})
+
+	ops, err := c.Operations.ListByResource("res-1")
+	if err != nil {
+		t.Fatalf("ListByResource: %v", err)
+	}
+	if len(ops) != 1 || ops[0].OperationID != "op-1" || ops[0].State != "SUCCEEDED" {
+		t.Fatalf("unexpected operations: %+v", ops)
+	}
+	got := rec.last(t)
+	if got.Method != http.MethodGet || got.Path != "/v1/operations" || got.Query != "resourceId=res-1" {
+		t.Fatalf("request = %s %s?%s, want GET /v1/operations?resourceId=res-1", got.Method, got.Path, got.Query)
+	}
+
+	if _, err := c.Operations.ListByResource(""); err == nil {
+		t.Fatal("ListByResource with empty resourceID succeeded, want error")
+	}
+	if n := rec.count(); n != 1 {
+		t.Fatalf("empty resourceID sent %d extra requests, want 0", n-1)
 	}
 }
 

@@ -118,7 +118,6 @@ func TestCreateRotatesAndRecordsIntent(t *testing.T) {
 		t.Fatalf("rotated version = %v, want v2", got)
 	}
 
-	// The store keeps the rotation record tests consult.
 	rotations := memory.Rotations()
 	if len(rotations) != 1 {
 		t.Fatalf("recorded rotations = %d, want 1", len(rotations))
@@ -129,7 +128,6 @@ func TestCreateRotatesAndRecordsIntent(t *testing.T) {
 		t.Fatalf("rotation = %+v, want v1 -> v2 for db-password", rotation)
 	}
 
-	// The manager holds the wire envelope that the event bus will publish.
 	pending := manager.PendingRotations()
 	if len(pending) != 1 {
 		t.Fatalf("pending rotations = %d, want 1", len(pending))
@@ -146,7 +144,6 @@ func TestCreateRotatesAndRecordsIntent(t *testing.T) {
 		t.Fatalf("data = %+v", data)
 	}
 
-	// A third create keeps incrementing: v2 -> v3.
 	if resp, err := manager.HandleCreate(ctx, resourceRequest(t,
 		`{"name":"db-password","projectId":"proj-1","value":"third-value"}`)); err != nil || !resp.Success {
 		t.Fatalf("third HandleCreate = %+v, %v", resp, err)
@@ -173,7 +170,6 @@ func TestDeleteIsIdempotent(t *testing.T) {
 	if _, err := memory.Get(ctx, "proj-1", "api-key"); err != store.ErrNotFound {
 		t.Fatalf("Get after delete = %v, want ErrNotFound", err)
 	}
-	// Deleting a missing secret succeeds: the operation is idempotent.
 	if resp, err := manager.HandleDelete(ctx, resourceRequest(t,
 		`{"name":"api-key","projectId":"proj-1"}`)); err != nil || !resp.Success {
 		t.Fatalf("second HandleDelete = %+v, %v", resp, err)
@@ -248,7 +244,6 @@ func TestHandlersNeverLogOrValueEcho(t *testing.T) {
 	}
 	assertFields(t, deleted.Result, "name", "projectId")
 
-	// Invalid input errors mention the field, never the payload value.
 	invalid, err := manager.HandleCreate(ctx, resourceRequest(t,
 		`{"name":"db-password","projectId":"proj-1"}`))
 	if err != nil || invalid.Success || invalid.Error == nil || invalid.Error.Code != "INVALID_ARGUMENT" {
@@ -258,11 +253,9 @@ func TestHandlersNeverLogOrValueEcho(t *testing.T) {
 		t.Fatalf("error message %q leaks the value", invalid.Error.Message)
 	}
 
-	// No handler logged the secret value.
 	if strings.Contains(buffer.String(), value) {
 		t.Fatalf("log output leaks the secret value: %s", buffer.String())
 	}
-	// The log does record the operations, without values.
 	for _, line := range []string{"created secret db-password", "rotated secret db-password",
 		"accessed secret db-password", "deleted secret db-password"} {
 		if !strings.Contains(buffer.String(), line) {

@@ -59,7 +59,6 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		_, _ = store.pool.Exec(ctx, "DELETE FROM operations WHERE operation_id = $1", operationID)
 	})
 
-	// --- ResourceRepository roundtrip -------------------------------------
 	resRepo := store.ResourceRepository()
 	resource := &domain.Resource{
 		ID:         resourceID,
@@ -114,7 +113,6 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		t.Fatal("resource get after delete must fail")
 	}
 
-	// --- OperationRepository: idempotency unique index ---------------------
 	opRepo := store.OperationRepository()
 	operation := &domain.Operation{
 		OperationID:     operationID,
@@ -151,7 +149,6 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		t.Fatalf("operation list by resource: %#v err=%v", ops, err)
 	}
 
-	// --- ProviderRepository roundtrip --------------------------------------
 	provRepo := store.ProviderRepository()
 	provider := &domain.Provider{
 		ProviderID:            providerID,
@@ -193,7 +190,6 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		t.Fatal("provider get after delete must fail")
 	}
 
-	// --- Relationship + saga state machines --------------------------------
 	relRepo := store.RelationshipRepository()
 	relationship := &domain.ResourceRelationship{
 		ID:               relationshipID,
@@ -276,7 +272,6 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		t.Fatalf("steps: len=%d state=%v err=%v", len(steps), steps, err)
 	}
 
-	// --- Missing rows use pgx.ErrNoRows ------------------------------------
 	if _, err := opRepo.Get(ctx, "missing-op"); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing operation must be pgx.ErrNoRows, got %v", err)
 	}

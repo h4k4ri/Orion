@@ -18,9 +18,12 @@ type Resource struct {
 	State       string          `json:"state"`
 	DesiredSpec json.RawMessage `json:"desiredSpec,omitempty"`
 	ActualState json.RawMessage `json:"actualState,omitempty"`
-	Generation  int64           `json:"generation"`
-	CreatedAt   time.Time       `json:"createdAt"`
-	UpdatedAt   time.Time       `json:"updatedAt"`
+	// OperationID is populated on create responses with the operation that
+	// is provisioning the resource. Read/list responses omit it.
+	OperationID string    `json:"operationId,omitempty"`
+	Generation  int64     `json:"generation"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // Operation mirrors core/domain.Operation, the payload of

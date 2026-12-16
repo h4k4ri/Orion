@@ -2,8 +2,6 @@ package validation
 
 import "testing"
 
-// TestBillingKindsAreKnown checks that the billing contracts added to the
-// official specs are accepted by the manifest validator.
 func TestBillingKindsAreKnown(t *testing.T) {
 	validator := NewValidator()
 
@@ -20,9 +18,6 @@ func TestBillingKindsAreKnown(t *testing.T) {
 	}
 }
 
-// TestBillingPluginManifestIsValid validates the shape of a manifest declaring
-// the billing resource, the three billing services and the event
-// subscriptions.
 func TestBillingPluginManifestIsValid(t *testing.T) {
 	validator := NewValidator()
 	manifest := map[string]interface{}{

@@ -21,10 +21,6 @@ func mustInstall(t *testing.T, r *Registry, pkg Package) {
 	}
 }
 
-// TestLoadOfficialFromSpecsDir loads the official specs directory relative to
-// the test directory. Missing services/events subdirectories are tolerated,
-// but everything present must be loaded with the type derived from its
-// subdirectory.
 func TestLoadOfficialFromSpecsDir(t *testing.T) {
 	r := New()
 	if err := r.LoadOfficial("../specs/v1"); err != nil {
@@ -48,7 +44,6 @@ func TestLoadOfficialFromSpecsDir(t *testing.T) {
 		t.Error("Has(orion.io/storage.volume@v1) = false, want true")
 	}
 
-	// A relationship tracked in the repository must be loaded as well.
 	if _, err := r.Get("orion.io/storage.attachment", "v1"); err != nil {
 		t.Errorf("Get(orion.io/storage.attachment@v1): %v", err)
 	}
@@ -108,7 +103,6 @@ func TestLoadOfficialFromSpecsDir(t *testing.T) {
 	}
 }
 
-// thirdPartyDir writes a valid third-party package into a temp directory.
 func thirdPartyDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -283,8 +277,6 @@ func TestInstallRejectsInvalidNamespace(t *testing.T) {
 	}
 }
 
-// TestLoadOfficialInternalCollisionIsAtomic creates two spec files with the
-// same kind and version: LoadOfficial must fail and publish nothing.
 func TestLoadOfficialInternalCollisionIsAtomic(t *testing.T) {
 	dir := t.TempDir()
 	resources := filepath.Join(dir, "resources")
@@ -347,9 +339,6 @@ type: resource
 	}
 }
 
-// TestLoadOfficialLoadsWorkflowContracts checks that the official specs
-// workflows/ subdirectory is loaded with the "workflow" contract type: the
-// registry must expose every automation.* workflow with Type "workflow".
 func TestLoadOfficialLoadsWorkflowContracts(t *testing.T) {
 	r := New()
 	if err := r.LoadOfficial("../specs/v1"); err != nil {
@@ -381,9 +370,6 @@ func TestLoadOfficialLoadsWorkflowContracts(t *testing.T) {
 	}
 }
 
-// TestLoadPackageDirAcceptsWorkflowType installs a third-party package whose
-// contract type is "workflow": LoadPackageDir must accept the type and the
-// registry must keep it as declared.
 func TestLoadPackageDirAcceptsWorkflowType(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "package.yaml"), `apiVersion: orion.io/v1
@@ -424,7 +410,6 @@ operations:
 		t.Errorf("registered Type = %q, want %q", c.Type, TypeWorkflow)
 	}
 
-	// Any other type string is still rejected with the supported list.
 	bad := Package{
 		ID:      "bad.example",
 		Version: "1.0.0",
@@ -474,9 +459,6 @@ func TestKindHelpers(t *testing.T) {
 	}
 }
 
-// TestLoadOfficialNestedMetadataSchema covers specs using the nested schema
-// (kind: ResourceSpec with metadata.kind/metadata.version) and the required
-// error when a definition carries no kind/version at all.
 func TestLoadOfficialNestedMetadataSchema(t *testing.T) {
 	dir := t.TempDir()
 	resources := filepath.Join(dir, "resources")

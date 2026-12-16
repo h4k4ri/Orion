@@ -1,3 +1,14 @@
+---
+id: ORI-SPEC-0002
+evento: SPEC
+numero: "0002"
+versao: v12.0
+ee: CG
+tc: ARQ
+titulo: "Orion Plugin System"
+atualizado_em: 2026-12-16
+---
+
 # Orion Plugin System
 
 > Versão: 12.0
@@ -520,7 +531,7 @@ Nada corresponde → `NOT_SUPPORTED`. Cada handler roda com retry (`callWithRetr
 - **Persistência**: tabelas `events` e `event_outbox` (`migrations/0002_events.sql`); `Store` com `Append` idempotente por id, `Get` e `List` filtrado para **replay** (implementação em memória thread-safe).
 - **Outbox + Dispatcher**: gravação síncrona no caminho de mudança de estado; publicação **at-least-once** (`claim → append → publish → mark`); falha incrementa `attempts` e após `maxAttempts` a entrada é marcada **exhausted** — sem loop infinito.
 - **Consumer**: dedup por `event id` no consumidor (falha do handler libera o id — at-least-once com retry); `NatsPublisher` adapta `libs/go/kit/natsx`.
-- **Subjects**: derivados por `SubjectFor` → `orion.event.<resto do kind sem o prefixo orion.io/>.v1` — ver [`nats-subjects.md`](nats-subjects.md).
+- **Subjects**: derivados por `SubjectFor` → `orion.event.<resto do kind sem o prefixo orion.io/>.v1` — ver [`nats-subjects.md`](../refs/ORI-REF-0001-v1.0-AP-API.md).
 - **Emissão nos caminhos vivos**: `ResourceService` emite `orion.io/resource.created|updated|deleted` (correlationId = `Idempotency-Key`) e `ResourceRuntime` emite `orion.io/operation.completed` em todas as saídas.
 
 ---
@@ -686,12 +697,13 @@ POST   /v1/providers
 DELETE /v1/providers/{providerID}
 
 # Resources e operações
-POST   /v1/resources                    # Idempotency-Key: retry devolve o MESMO resource
+POST   /v1/resources                    # Idempotency-Key: retry devolve o MESMO resource; 202 traz resource.operationId
 GET    /v1/resources
 GET    /v1/resources/{resourceID}
 PATCH  /v1/resources/{resourceID}
 DELETE /v1/resources/{resourceID}
 POST   /v1/resources/{resourceID}/actions/{action}   # → 202
+GET    /v1/operations?resourceId=...    # operações do recurso, mais recentes primeiro (escopo de tenant)
 GET    /v1/operations/{operationID}     # grupo legado handler.go
 POST   /v1/operations/{operationID}/cancel
 
@@ -756,7 +768,7 @@ if provider.Type == "zfs" {
 
 ## Roadmap PoC — status em v12
 
-O checklist completo das 6 fases do plano v12, com evidência por commit, está em [`IMPLEMENTATION_ROADMAP_v12.md`](IMPLEMENTATION_ROADMAP_v12.md). Abaixo, o status deste PoC:
+O checklist completo das 6 fases do plano v12, com evidência por commit, está em [`IMPLEMENTATION_ROADMAP_v12.md`](../plans/ORI-PLAN-0002-v12.0-EL-ARQ.md). Abaixo, o status deste PoC:
 
 ### Fase 1: Foundation
 - [x] State Store — kernel com Postgres | migrations embutidas | memória (`3c12dc8`)

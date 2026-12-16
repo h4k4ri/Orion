@@ -8,24 +8,9 @@ import (
 )
 
 // NatsPublisher adapts natsx's JetStream publisher to the Publisher interface
-// used by Dispatcher.
-//
-// natsx requires an already-open connection, so the concrete publisher is
-// injected by the caller:
-//
-//	client, err := natsx.New("nats://127.0.0.1:4222")
-//	if err != nil { ... }
-//	defer client.Close()
-//
-//	dispatcher := events.NewDispatcher(
-//	    outbox, store, events.NewNatsPublisher(natsx.NewPublisher(client)),
-//	    time.Second, 5,
-//	)
-//
-// Publication is at-least-once: dedup happens in the store (event id) and in
-// the outbox, while natsx's optional MsgID JetStream dedup is not used here
-// because Publisher only carries subject and payload. Consumers additionally
-// deduplicate by event id (Consumer.Deliver).
+// used by Dispatcher. Publication is at-least-once: dedup happens in the store
+// (event id) and in the outbox; natsx's optional MsgID dedup is not used here
+// because Publisher only carries subject and payload.
 type NatsPublisher struct {
 	publisher *natsx.Publisher
 }

@@ -11,9 +11,8 @@ import (
 )
 
 // SchemaDDL creates the secrets table. It runs on startup with
-// CREATE TABLE IF NOT EXISTS so an existing database is never migrated or
-// rewritten; the secrets plugin owns this table only. The unique index
-// enforces the (project_id, name) upsert identity.
+// CREATE TABLE IF NOT EXISTS so an existing database is never rewritten. The
+// unique index enforces the (project_id, name) upsert identity.
 const SchemaDDL = `
 CREATE TABLE IF NOT EXISTS secrets (
 	id         TEXT PRIMARY KEY,
@@ -32,8 +31,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS secrets_project_name_idx
 `
 
 // Postgres stores secrets in PostgreSQL through pgx. The schema is applied on
-// open, before the store is handed to the plugin. The value column holds the
-// secret itself: it is never written to logs and never included in errors.
+// open. The value is never written to logs or included in errors.
 type Postgres struct {
 	pool *pgxpool.Pool
 }
@@ -162,7 +160,7 @@ func (p *Postgres) Get(ctx context.Context, projectID, name string) (Secret, err
 	return secret, nil
 }
 
-// Delete is idempotent: deleting a missing secret succeeds.
+// Delete removes the secret for (project_id, name).
 func (p *Postgres) Delete(ctx context.Context, projectID, name string) error {
 	if _, err := p.pool.Exec(ctx, `
 		DELETE FROM secrets WHERE project_id = $1 AND name = $2`, projectID, name); err != nil {
@@ -198,8 +196,7 @@ func (p *Postgres) List(ctx context.Context, projectID string) ([]Secret, error)
 }
 
 // RecordRotation stamps the rotation timestamp of the row. The version bump
-// already happened in Create; this records the rotation on the row itself,
-// which is the durable half of the orion.io/secret.rotated intent.
+// happens in Create; this persists the durable half of the rotation intent.
 func (p *Postgres) RecordRotation(ctx context.Context, rotation Rotation) error {
 	at := rotation.At
 	if at.IsZero() {

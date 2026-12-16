@@ -40,9 +40,6 @@ func main() {
 	service := application.NewService(compute, volume, operation)
 	tokenValidator := identityclient.New(config.String("ORION_IDENTITY_URL", "http://localhost:8081"))
 
-	// v12 microkernel: PostgreSQL when ORION_DB_DSN is set, in-memory
-	// otherwise. Contract discovery degrades to an empty registry instead of
-	// blocking the boot.
 	k, err := kernel.New(ctx, logger)
 	if err != nil {
 		logger.Error("kernel init failed", "error", err.Error())

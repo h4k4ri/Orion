@@ -36,7 +36,6 @@ func New(ctx context.Context, pool *pgxpool.Pool) (*Store, error) {
 	return &Store{pool: pool, schema: "orion_compute"}, nil
 }
 
-// SaveServer upserts a compute server.
 func (s *Store) SaveServer(ctx context.Context, srv compute.Server) error {
 	const q = `
 		INSERT INTO orion_compute.compute_servers
@@ -69,7 +68,6 @@ func (s *Store) SaveServer(ctx context.Context, srv compute.Server) error {
 	return err
 }
 
-// GetServer fetches a single server by ID.
 func (s *Store) GetServer(ctx context.Context, id string) (compute.Server, error) {
 	var q = `
 		SELECT id, project_id, name, image_id, flavor, vcpus, memory_mb, disk_gb,
@@ -83,7 +81,6 @@ func (s *Store) GetServer(ctx context.Context, id string) (compute.Server, error
 	return srv, err
 }
 
-// ListServers returns all servers.
 func (s *Store) ListServers(ctx context.Context) ([]compute.Server, error) {
 	var q = `
 		SELECT id, project_id, name, image_id, flavor, vcpus, memory_mb, disk_gb,
@@ -106,7 +103,6 @@ func (s *Store) ListServers(ctx context.Context) ([]compute.Server, error) {
 	return items, rows.Err()
 }
 
-// DeleteServer removes a server record.
 func (s *Store) DeleteServer(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM `+s.q("compute_servers")+` WHERE id = $1`, id)
 	return err
@@ -181,7 +177,6 @@ func (s *Store) ListFinalizers(ctx context.Context, resourceType, resourceID str
 	return finalizers, rows.Err()
 }
 
-// SaveTask upserts a task record.
 func (s *Store) CreateTaskIfAbsent(ctx context.Context, t task.Task) (task.Task, bool, error) {
 	if t.RequestID == "" {
 		if err := s.SaveTask(ctx, t); err != nil {
@@ -216,7 +211,6 @@ func (s *Store) CreateTaskIfAbsent(ctx context.Context, t task.Task) (task.Task,
 	return existing, false, nil
 }
 
-// SaveTask upserts a task record.
 func (s *Store) SaveTask(ctx context.Context, t task.Task) error {
 	const q = `
 		INSERT INTO orion_compute.compute_tasks
@@ -239,7 +233,6 @@ func (s *Store) SaveTask(ctx context.Context, t task.Task) error {
 	return err
 }
 
-// GetTask fetches a single task by ID.
 func (s *Store) GetTask(ctx context.Context, id string) (task.Task, error) {
 	var q = `
 		SELECT id, kind, scope, target_ref, status, requested_by, request_id,
@@ -265,8 +258,6 @@ func (s *Store) GetTaskByRequest(ctx context.Context, kind, requestID string) (t
 	}
 	return t, err
 }
-
-// ── helpers ──────────────────────────────────────────────────────────────────
 
 type scanner interface {
 	Scan(dest ...any) error

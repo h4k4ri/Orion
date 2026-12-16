@@ -1,12 +1,7 @@
-// Package registry implements the Orion ContractRegistry: the authority that
-// defines what can exist — schemas, operations, versions, events and their
-// semantics — by installing validated contract packages.
-//
-// The official namespace "orion.io" is reserved for the official package,
-// which is loaded from the specs/v1 directory. Third-party packages install
-// contracts under reverse-DNS namespaces and can never redefine a contract
-// that already exists: packages are installed atomically and validated
-// explicitly by the administrator.
+// Package registry implements the Orion ContractRegistry, the authority that
+// installs validated contract packages atomically. The official namespace
+// "orion.io" is reserved for the official package; a third-party package can
+// never redefine a contract that already exists.
 package registry
 
 import (
@@ -21,7 +16,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Contract types supported by the registry.
 const (
 	TypeResource     = "resource"
 	TypeRelationship = "relationship"
@@ -34,10 +28,8 @@ const (
 // Only the official package may register kinds under it.
 const OfficialNamespace = "orion.io"
 
-// OfficialPackageID is the package id of the official contract package.
 const OfficialPackageID = "orion.io"
 
-// ContractRef identifies a contract uniquely by kind and version.
 type ContractRef struct {
 	Kind    string
 	Version string
@@ -48,7 +40,6 @@ func (r ContractRef) String() string {
 	return r.Kind + "@" + r.Version
 }
 
-// Contract is a single registered contract.
 type Contract struct {
 	Kind       string
 	Version    string
@@ -68,8 +59,7 @@ type Package struct {
 	Contracts []Contract
 }
 
-// Registry holds the installed contracts and packages. It is safe for
-// concurrent use.
+// Registry is safe for concurrent use.
 type Registry struct {
 	mu        sync.RWMutex
 	contracts map[ContractRef]Contract
@@ -143,17 +133,9 @@ func (r *Registry) Packages() []Package {
 }
 
 // Install validates and installs a whole package atomically: either every
-// contract of the package is accepted or nothing is installed.
-//
-// Rules:
-//   - the package id is required;
-//   - every contract needs a kind, a version and a valid type;
-//   - malformed kinds are rejected;
-//   - an existing contract is never overwritten: any (kind, version)
-//     collision rejects the whole package with an error naming the collision;
-//   - kinds in the "orion.io" namespace can only come from the official
-//     package;
-//   - third-party kinds must use a reverse-DNS namespace.
+// contract of the package is accepted or nothing is installed. An existing
+// contract is never overwritten, and kinds in the "orion.io" namespace can
+// only come from the official package.
 func (r *Registry) Install(pkg Package) error {
 	if strings.TrimSpace(pkg.ID) == "" {
 		return fmt.Errorf("registry: package id is required")
@@ -212,7 +194,6 @@ func (r *Registry) Install(pkg Package) error {
 	return nil
 }
 
-// officialSubdirs maps the specs subdirectories to their contract type.
 var officialSubdirs = []struct {
 	dir string
 	typ string
@@ -226,13 +207,9 @@ var officialSubdirs = []struct {
 
 var versionDirPattern = regexp.MustCompile(`^v\d+$`)
 
-// LoadOfficial loads the official contract package from a specs/v1 directory
-// containing the resources/, relationships/, services/, events/ and
-// workflows/ subdirectories. Missing subdirectories are skipped; inside them every
-// *.yaml file defines one contract whose type is derived from the
-// subdirectory. Contracts without kind or version are an error.
-//
-// Nothing is published when loading fails: everything is staged first and
+// LoadOfficial loads the official package from a specs/v1 directory holding
+// the resources/, relationships/, services/, events/ and workflows/
+// subdirectories. Missing subdirectories are skipped and the package is
 // installed atomically at the end.
 func (r *Registry) LoadOfficial(specsDir string) error {
 	version := "v1"
@@ -305,7 +282,6 @@ func isValidType(t string) bool {
 	return false
 }
 
-// contractFromYAML reads a contract definition file and derives its type.
 func contractFromYAML(path, typ string) (Contract, error) {
 	def, err := readDefinition(path)
 	if err != nil {
@@ -318,11 +294,9 @@ func contractFromYAML(path, typ string) (Contract, error) {
 	return Contract{Kind: ref.Kind, Version: ref.Version, Type: typ, Definition: def}, nil
 }
 
-// resolveDefinitionRef extracts the contract kind and version from a
-// definition file. Two schemas are accepted: top-level `kind`/`version`
-// fields, and the nested form where the top-level `kind` names the spec type
-// (for example "ResourceSpec") and the contract identity lives under
-// `metadata`. A definition carrying neither is an error.
+// resolveDefinitionRef accepts two schemas: top-level `kind`/`version` fields,
+// and the nested form where the top-level `kind` names the spec type (for
+// example "ResourceSpec") and the contract identity lives under `metadata`.
 func resolveDefinitionRef(def map[string]interface{}, path string) (ContractRef, error) {
 	kind := optionalString(def, "kind")
 	version := optionalString(def, "version")
@@ -358,7 +332,6 @@ func optionalString(def map[string]interface{}, key string) string {
 	return strings.TrimSpace(s)
 }
 
-// readDefinition parses a YAML file into its full field map.
 func readDefinition(path string) (map[string]interface{}, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

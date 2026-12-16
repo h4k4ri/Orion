@@ -1,3 +1,14 @@
+---
+id: ORI-REF-0003
+evento: REF
+numero: "0003"
+versao: v1.0
+ee: AP
+tc: OPS
+titulo: "Orion plugin manager"
+atualizado_em: 2026-12-16
+---
+
 # Orion plugin manager
 
 Os plugins Orion continuam sendo executáveis independentes. O SDK agora gera automaticamente um manifesto antes de abrir o servidor gRPC quando `ORION_PLUGIN_MANIFEST` está definido. O gerenciador usa esse manifesto para confirmar que o processo iniciou e reserva uma porta TCP livre quando `ORION_PLUGIN_ENDPOINT` não é informado.

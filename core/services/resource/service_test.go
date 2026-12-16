@@ -88,7 +88,7 @@ func (r *memoryProviderRepo) Get(ctx context.Context, id string) (*domain.Provid
 	return &domain.Provider{ProviderID: id, PluginID: "plugin-1"}, nil
 }
 func (r *memoryProviderRepo) Update(ctx context.Context, p *domain.Provider) error { return nil }
-func (r *memoryProviderRepo) Delete(ctx context.Context, id string) error         { return nil }
+func (r *memoryProviderRepo) Delete(ctx context.Context, id string) error          { return nil }
 func (r *memoryProviderRepo) List(ctx context.Context) ([]*domain.Provider, error) {
 	return nil, nil
 }
@@ -216,6 +216,9 @@ func TestCreateResourceIdempotencyKeyReturnsSameResource(t *testing.T) {
 	if op.Resource != first.ID {
 		t.Fatalf("operation points at %s, expected %s", op.Resource, first.ID)
 	}
+	if first.OperationID != op.OperationID {
+		t.Fatalf("create response operationId = %q, want %q", first.OperationID, op.OperationID)
+	}
 
 	// Wait for the asynchronous invocation to finish before retrying, so the
 	// test observes the steady state.
@@ -230,6 +233,9 @@ func TestCreateResourceIdempotencyKeyReturnsSameResource(t *testing.T) {
 	}
 	if second.ID != first.ID {
 		t.Fatalf("idempotent create returned a different resource: %s vs %s", first.ID, second.ID)
+	}
+	if second.OperationID != op.OperationID {
+		t.Fatalf("idempotent create operationId = %q, want %q", second.OperationID, op.OperationID)
 	}
 	if got := resRepo.count(); got != 1 {
 		t.Fatalf("expected a single resource, got %d", got)

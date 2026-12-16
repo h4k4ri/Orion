@@ -32,8 +32,7 @@ type Handler struct {
 	tokenValidator ports.TokenValidator
 	// kernel carries the v12 microkernel (nil on the pre-v12 construction
 	// path, in which case the generic routes are not mounted).
-	kernel *kernel.Kernel
-	// executions stores synchronous workflow executions for the v12 routes.
+	kernel        *kernel.Kernel
 	executions    *ExecutionStore
 	rateMu        sync.Mutex
 	buckets       map[string]*projectBucket
@@ -94,9 +93,6 @@ func (h *Handler) Routes() http.Handler {
 			r.Get("/{volumeID}", h.handleGetVolume)
 			r.Delete("/{volumeID}", h.handleDeleteVolume)
 		})
-		// Generic v12 API: discovery, resources, operations, services and
-		// workflows on the microkernel. Mounted only when the handler was
-		// built with a kernel.
 		if h.kernel != nil {
 			h.mountV12(r)
 		}
@@ -244,11 +240,10 @@ func (h *Handler) handleGetOperation(w http.ResponseWriter, r *http.Request) {
 	}
 	operationID := chi.URLParam(r, "operationID")
 
-	// v12: when the kernel is configured the core operation store is the
-	// source of truth. The pre-v12 gRPC operation service is only consulted
-	// for operations the core does not know (v11 server/volume operations),
-	// and any failure there means the core does not have the operation
-	// either: the API reports 404 instead of leaking a backend outage.
+	// The core operation store is the source of truth; the pre-v12 gRPC
+	// service is only consulted for operations the core does not know. Any
+	// failure there means the core does not have the operation either, so the
+	// API reports 404 instead of leaking a backend outage.
 	if h.kernel != nil {
 		operation, err := h.kernel.OperationService.GetOperation(r.Context(), operationID)
 		if err == nil {

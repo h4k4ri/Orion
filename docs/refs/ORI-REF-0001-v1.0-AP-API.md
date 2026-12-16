@@ -1,3 +1,14 @@
+---
+id: ORI-REF-0001
+evento: REF
+numero: "0001"
+versao: v1.0
+ee: AP
+tc: API
+titulo: "Orion NATS subject catalog"
+atualizado_em: 2026-12-16
+---
+
 # Orion NATS subject catalog
 
 Subjects are versioned and use the form `orion.<kind>.<domain>.<resource>.<action>.v1`.

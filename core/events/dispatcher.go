@@ -43,8 +43,8 @@ type Dispatcher struct {
 	doneCh  chan struct{}
 }
 
-// NewDispatcher builds a dispatcher. interval <= 0 falls back to
-// DefaultInterval and maxAttempts <= 0 to DefaultMaxAttempts.
+// NewDispatcher builds a dispatcher, falling back to DefaultInterval and
+// DefaultMaxAttempts for non-positive values.
 func NewDispatcher(outbox Outbox, store Store, publisher Publisher, interval time.Duration, maxAttempts int) *Dispatcher {
 	if interval <= 0 {
 		interval = DefaultInterval
@@ -119,19 +119,9 @@ func (d *Dispatcher) Stop() {
 	<-doneCh
 }
 
-// RunOnce performs a single dispatch tick without starting any goroutine, so
-// it is directly testable:
-//
-//  1. claim pending outbox entries;
-//  2. append each event to the store (idempotent — a duplicate id is a
-//     success, which is what makes at-least-once publication safe);
-//  3. publish on SubjectFor(type);
-//  4. mark published, or mark failed with an incremented attempt count and
-//     retire the entry once attempts >= maxAttempts.
-//
-// It returns the errors encountered during the tick (nil when everything
-// succeeded); failed entries stay or become claimable again until they are
-// exhausted.
+// RunOnce performs a single dispatch tick without starting a goroutine, so it
+// is directly testable. It returns the errors encountered during the tick;
+// failed entries stay claimable again until they are exhausted.
 func (d *Dispatcher) RunOnce(ctx context.Context) error {
 	if d == nil || d.outbox == nil {
 		return nil
@@ -150,7 +140,6 @@ func (d *Dispatcher) RunOnce(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// dispatch runs the claim -> append -> publish -> mark pipeline for one entry.
 func (d *Dispatcher) dispatch(ctx context.Context, entry *OutboxEntry) error {
 	if entry == nil || entry.Event == nil {
 		return nil
@@ -193,8 +182,8 @@ func (d *Dispatcher) dispatch(ctx context.Context, entry *OutboxEntry) error {
 	return nil
 }
 
-// fail records the failed attempt (MarkFailed increments the stored attempt
-// count) and retires the entry once it reaches maxAttempts.
+// fail records the failed attempt and retires the entry once it reaches
+// maxAttempts.
 func (d *Dispatcher) fail(ctx context.Context, entry *OutboxEntry, cause error) error {
 	if err := d.outbox.MarkFailed(ctx, entry.Event.ID, cause); err != nil {
 		return errors.Join(cause, fmt.Errorf("mark failed %s: %w", entry.Event.ID, err))

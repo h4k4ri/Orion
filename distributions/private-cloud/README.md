@@ -23,7 +23,7 @@ docker compose -f docker-compose.dev.yml -f distributions/private-cloud/compose.
 
 - **Host agents de borda** (`orion-network-host-agent`, `orion-volume-host-agent`):
   não têm Dockerfile no repositório, rodam em host de borda
-  (`docs/two-vm-install.md`) e as portas deles colidem em compose único
+  (`docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md`) e as portas deles colidem em compose único
   (o network host agent usa `8087`, a mesma porta do `orion-volume`).
   `ORION_VOLUME_HOST_AGENT_URL` fica indefinido por esse motivo.
 - **Plugins `kvm` e `network`**: comentados no `compose.yaml` porque exigem
@@ -33,7 +33,7 @@ docker compose -f docker-compose.dev.yml -f distributions/private-cloud/compose.
   vazio: o `orion-network` sobe e responde `/healthz`, mas criar
   rede/sub-rete/porta exige um OVN NB DB real.
 - **Plugins de backend externo** (`ceph`, `nfs`, `s3`, `openbao`…): exigem
-  backend configurado (`docs/plugins-real-backends.md`).
+  backend configurado (`docs/refs/ORI-REF-0004-v1.0-AP-OPS.md`).
 
 ## Variáveis
 

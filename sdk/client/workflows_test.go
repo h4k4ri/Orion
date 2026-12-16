@@ -1,8 +1,5 @@
 package orion
 
-// workflows_test.go exercises POST /v1/workflows/{namespace}/{name}/
-// {version}/executions plus the execution lookup and cancellation routes.
-
 import (
 	"context"
 	"encoding/json"

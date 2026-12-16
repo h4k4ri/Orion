@@ -14,7 +14,6 @@ func TestMemorySecretLifecycleRoundtrip(t *testing.T) {
 	memory := NewMemory()
 	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
-	// First create inserts with version v1 and the caller-provided id.
 	result, err := memory.Create(ctx, CreateSecret{
 		ID: "secret-1f2e3d4c", ProjectID: "proj-1", Name: "db-password",
 		Value: "first-value", Type: "opaque", Now: at,
@@ -37,8 +36,6 @@ func TestMemorySecretLifecycleRoundtrip(t *testing.T) {
 		t.Fatalf("Get(missing) = %v, want ErrNotFound", err)
 	}
 
-	// Upserting the same (projectId, name) rotates: value replaced, version
-	// incremented, previous version reported and the identity key kept.
 	rotated, err := memory.Create(ctx, CreateSecret{
 		ID: "secret-aaaaaaaa", ProjectID: "proj-1", Name: "db-password",
 		Value: "second-value", Type: "", Now: at.Add(time.Minute),
@@ -75,7 +72,6 @@ func TestMemorySecretLifecycleRoundtrip(t *testing.T) {
 		t.Fatalf("List(other project) = %+v, %v", other, err)
 	}
 
-	// Delete removes the secret and is idempotent.
 	if err := memory.Delete(ctx, "proj-1", "db-password"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -98,8 +94,7 @@ func TestMemoryCreateRejectsMissingKey(t *testing.T) {
 }
 
 // TestMemoryConcurrentUpserts runs parallel writers against one secret and
-// asserts the versions stay consecutive, which is only possible when the
-// upsert is serialized. Run under -race by the package test suite.
+// asserts the versions stay consecutive, which requires a serialized upsert.
 func TestMemoryConcurrentUpserts(t *testing.T) {
 	ctx := context.Background()
 	memory := NewMemory()
@@ -159,8 +154,6 @@ func TestMemoryConcurrentUpserts(t *testing.T) {
 	}
 }
 
-// TestMemoryConcurrentDistinctKeys checks parallel writers on different
-// secrets do not interfere with each other.
 func TestMemoryConcurrentDistinctKeys(t *testing.T) {
 	ctx := context.Background()
 	memory := NewMemory()
@@ -208,8 +201,6 @@ func TestNextVersion(t *testing.T) {
 	}
 }
 
-// TestPostgresRequiresDSN keeps the optional store honest: without a DSN it
-// fails fast instead of silently falling back to memory.
 func TestPostgresRequiresDSN(t *testing.T) {
 	if _, err := NewPostgres(context.Background(), ""); err == nil {
 		t.Fatal("NewPostgres with empty dsn must fail")

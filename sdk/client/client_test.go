@@ -1,11 +1,5 @@
 package orion
 
-// client_test.go provides the shared httptest harness plus the transport
-// level tests: configuration validation, auth headers, retries and the
-// {"error":{"code","message"}} envelope mapping. Every test runs against a
-// stub that reproduces the contract implemented by
-// services/orion-api/internal/adapters/http/handler_v12.go.
-
 import (
 	"encoding/json"
 	"errors"
@@ -18,11 +12,6 @@ import (
 	"time"
 )
 
-// ---------------------------------------------------------------------------
-// Harness
-// ---------------------------------------------------------------------------
-
-// recordedRequest is one request observed by a stub server.
 type recordedRequest struct {
 	Method string
 	Path   string
@@ -83,8 +72,6 @@ func (r *recorder) last(t *testing.T) recordedRequest {
 	return all[len(all)-1]
 }
 
-// stub starts an httptest.Server that records every request and answers
-// with respond(callIndex, request, body).
 func stub(t *testing.T, rec *recorder, respond func(call int, req *http.Request, body string) (int, string)) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -106,7 +93,6 @@ func stub(t *testing.T, rec *recorder, respond func(call int, req *http.Request,
 	return srv
 }
 
-// newClient wires a Client to srv with small, race-friendly timeouts.
 func newClient(t *testing.T, srv *httptest.Server, cfg Config) *Client {
 	t.Helper()
 	cfg.BaseURL = srv.URL
@@ -123,7 +109,6 @@ func newClient(t *testing.T, srv *httptest.Server, cfg Config) *Client {
 	return c
 }
 
-// decodeMap decodes a JSON object body for assertions.
 func decodeMap(t *testing.T, body string) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -133,14 +118,9 @@ func decodeMap(t *testing.T, body string) map[string]any {
 	return out
 }
 
-// always answers the same status/body for every call.
 func always(status int, body string) func(int, *http.Request, string) (int, string) {
 	return func(int, *http.Request, string) (int, string) { return status, body }
 }
-
-// ---------------------------------------------------------------------------
-// Fixtures (shaped like handler_v12.go responses)
-// ---------------------------------------------------------------------------
 
 const (
 	fixtureResource = `{"id":"res-1","tenantId":"proj-1","projectId":"proj-1",` +
@@ -164,10 +144,6 @@ const (
 		`"operation":"run","state":"SUCCEEDED","result":{"steps":1},"error":null,` +
 		`"createdAt":"2026-12-10T10:00:00Z"}`
 )
-
-// ---------------------------------------------------------------------------
-// Configuration
-// ---------------------------------------------------------------------------
 
 func TestNewClientValidatesBaseURL(t *testing.T) {
 	cases := []struct {
@@ -208,10 +184,6 @@ func TestNewClientValidatesBaseURL(t *testing.T) {
 		})
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Auth headers
-// ---------------------------------------------------------------------------
 
 func TestAuthorizationHeader(t *testing.T) {
 	t.Run("token present", func(t *testing.T) {
@@ -255,10 +227,6 @@ func TestAuthorizationHeader(t *testing.T) {
 		}
 	})
 }
-
-// ---------------------------------------------------------------------------
-// Retry
-// ---------------------------------------------------------------------------
 
 func TestRetryGETAfterServerErrors(t *testing.T) {
 	var rec recorder
@@ -325,11 +293,6 @@ func TestPOSTIsNotRetried(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Error envelope
-// ---------------------------------------------------------------------------
-
-// apiCheck adapts an *APIError predicate to the func(error) bool table type.
 func apiCheck(pred func(*APIError) bool) func(error) bool {
 	return func(err error) bool {
 		e, ok := AsAPIError(err)

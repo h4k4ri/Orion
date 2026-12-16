@@ -276,7 +276,6 @@ func (rb *RelationshipBuilder) Handle(operation string, h RelationshipOperationH
 	return rb
 }
 
-// Version selects the contract version implemented by this relationship.
 func (rb *RelationshipBuilder) Version(version string) *RelationshipBuilder {
 	rb.handler.Version = version
 	return rb
@@ -314,7 +313,6 @@ func (rb *RelationshipBuilder) Register() error {
 	return nil
 }
 
-// Service registers RPC-style service methods under a contract reference.
 func (p *Plugin) Service(kind, version string) *ServiceBuilder {
 	return &ServiceBuilder{
 		plugin: p,
@@ -402,7 +400,6 @@ func (eb *EventBuilder) Register() error {
 	return nil
 }
 
-// Workflow registers compound operation steps under a contract reference.
 func (p *Plugin) Workflow(kind, version string) *WorkflowBuilder {
 	return &WorkflowBuilder{
 		plugin: p,
@@ -454,7 +451,6 @@ func (p *Plugin) Requires(kind, version string) *Plugin {
 	return p
 }
 
-// Permission declares a permission the plugin needs from the runtime.
 func (p *Plugin) Permission(permissions ...string) *Plugin {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -464,7 +460,6 @@ func (p *Plugin) Permission(permissions ...string) *Plugin {
 	return p
 }
 
-// Publishes declares an event the plugin emits to the event bus.
 func (p *Plugin) Publishes(event, version string) *Plugin {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -472,7 +467,6 @@ func (p *Plugin) Publishes(event, version string) *Plugin {
 	return p
 }
 
-// Configuration declares the schema used to validate plugin configuration.
 func (p *Plugin) Configuration(schema map[string]interface{}) *Plugin {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -489,7 +483,6 @@ func (p *Plugin) Persistence(fields map[string]interface{}) *Plugin {
 	return p
 }
 
-// Compatibility declares the runtime versions the plugin supports.
 func (p *Plugin) Compatibility(runtimes ...string) *Plugin {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -497,7 +490,6 @@ func (p *Plugin) Compatibility(runtimes ...string) *Plugin {
 	return p
 }
 
-// Execution declares execution restrictions and requirements of the plugin.
 func (p *Plugin) Execution(rules map[string]interface{}) *Plugin {
 	p.mu.Lock()
 	defer p.mu.Unlock()

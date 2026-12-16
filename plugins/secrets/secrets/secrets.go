@@ -1,19 +1,8 @@
-// Package secrets is the Orion secret manager plugin domain: the resource
-// orion.io/secret.secret (operations create and delete) and the service
-// orion.io/secret.manager (method accessSecret), as defined in
-// contracts/specs/v1.
+// Package secrets implements the orion.io/secret.secret resource and the
+// orion.io/secret.manager service defined in contracts/specs/v1.
 //
 // Security contract: the secret value is never logged, never placed in an
-// error message and never returned outside the accessSecret result. Every
-// handler response carries only contract fields — name, projectId, value and
-// version — so no debug or internal field can leak through a response.
-//
-// Rotation semantics: creating a (projectId, name) that already exists is an
-// upsert. The value is replaced, the version is incremented ("v1" -> "v2") and
-// the orion.io/secret.rotated intent is recorded (store.Rotation plus a wire
-// envelope held until the event bus wiring lands; this plugin declares
-// Publishes("orion.io/secret.rotated", "v1") in its manifest but has no
-// outbound bus yet).
+// error message and never returned outside the accessSecret result.
 package secrets
 
 import (
@@ -31,9 +20,7 @@ import (
 	"github.com/horizon/orion/sdk/go/plugin"
 )
 
-// Contract references implemented by the plugin. They mirror the official
-// specs in contracts/specs/v1: resources/secret.secret.yaml,
-// services/secret.manager.yaml and events/secret.rotated.yaml.
+// Contract references mirror contracts/specs/v1.
 const (
 	ResourceSecretKind = "orion.io/secret.secret"
 	ServiceManagerKind = "orion.io/secret.manager"
@@ -59,8 +46,8 @@ func NewID() string {
 	return "secret-" + fmt.Sprintf("%x", raw[:])
 }
 
-// JSON encodes a value for a handler result. Encoding errors cannot happen
-// for the plain maps used by this plugin, so an empty payload is returned.
+// JSON encodes value for a handler result. The maps used by this plugin
+// cannot fail to encode, so an empty payload is returned on error.
 func JSON(value interface{}) []byte {
 	encoded, err := json.Marshal(value)
 	if err != nil {
@@ -89,18 +76,15 @@ func ServiceError(code string, err error) *plugin.ServiceResponse {
 	return &plugin.ServiceResponse{Success: false, Error: &plugin.Error{Code: code, Message: err.Error()}}
 }
 
-// createInput is the wire input of the create operation.
 type createInput struct {
 	Name      string `json:"name"`
 	ProjectID string `json:"projectId"`
 	Value     string `json:"value"`
 	Type      string `json:"type"`
-	// Labels are accepted for forward compatibility. The v1 store has no
-	// label column, so they are validated only and not persisted.
+	// Labels are accepted for forward compatibility but never persisted.
 	Labels json.RawMessage `json:"labels"`
 }
 
-// keyInput is the wire input of the delete operation and of accessSecret.
 type keyInput struct {
 	Name      string `json:"name"`
 	ProjectID string `json:"projectId"`
@@ -129,10 +113,9 @@ func New(st store.Store, now func() time.Time, logger *log.Logger) *Manager {
 	return &Manager{st: st, now: now, log: logger}
 }
 
-// HandleCreate stores a secret. Creating a (projectId, name) that already
-// exists rotates it: the value is replaced, the version is incremented and
-// the orion.io/secret.rotated intent is recorded. The log line names the
-// secret, the project and the versions — never the value.
+// HandleCreate stores a secret. Creating an existing (projectId, name) rotates
+// it: the value is replaced, the version is incremented and the
+// orion.io/secret.rotated intent is recorded. The value is never logged.
 func (m *Manager) HandleCreate(ctx context.Context, req *plugin.ResourceRequest) (*plugin.ResourceResponse, error) {
 	var input createInput
 	if err := json.Unmarshal(req.Payload, &input); err != nil {
@@ -191,9 +174,8 @@ func (m *Manager) HandleCreate(ctx context.Context, req *plugin.ResourceRequest)
 	}), nil
 }
 
-// HandleDelete removes a secret for (projectId, name). The operation is
-// idempotent: deleting a missing secret succeeds, and the log line never
-// carries a value.
+// HandleDelete removes a secret for (projectId, name). It is idempotent:
+// deleting a missing secret succeeds.
 func (m *Manager) HandleDelete(ctx context.Context, req *plugin.ResourceRequest) (*plugin.ResourceResponse, error) {
 	var input keyInput
 	if err := json.Unmarshal(req.Payload, &input); err != nil {
@@ -217,8 +199,7 @@ func (m *Manager) HandleDelete(ctx context.Context, req *plugin.ResourceRequest)
 
 // HandleAccessSecret implements orion.io/secret.manager.accessSecret: it
 // returns value and version for (projectId, name), or NOT_FOUND when the
-// secret does not exist. This is the only handler that puts the value in a
-// response — never in the log.
+// secret does not exist. It is the only handler that returns the value.
 func (m *Manager) HandleAccessSecret(ctx context.Context, req *plugin.ServiceRequest) (*plugin.ServiceResponse, error) {
 	var input keyInput
 	if err := json.Unmarshal(req.Payload, &input); err != nil {
@@ -247,9 +228,8 @@ func (m *Manager) HandleAccessSecret(ctx context.Context, req *plugin.ServiceReq
 	}), nil
 }
 
-// recordRotation keeps the wire envelope of one rotation as the emission
-// intent until the event bus wiring arrives. The durable record lives in the
-// store; this envelope carries names and versions only, never a value.
+// recordRotation keeps the wire envelope of one rotation as emission intent
+// until the event bus wiring lands. It carries names and versions only.
 func (m *Manager) recordRotation(rotation store.Rotation, resourceID string) {
 	envelope, err := events.NewRotated(rotation.ProjectID, resourceID, rotation.At, events.Rotated{
 		Name:            rotation.Name,
@@ -269,8 +249,7 @@ func (m *Manager) recordRotation(rotation store.Rotation, resourceID string) {
 }
 
 // PendingRotations returns the recorded orion.io/secret.rotated envelopes in
-// order. They are the emission intent the plugin would publish once the event
-// bus wiring exists; tests consult them instead of a live bus.
+// order, which is the emission intent kept until the event bus wiring exists.
 func (m *Manager) PendingRotations() []events.Envelope {
 	m.mu.Lock()
 	defer m.mu.Unlock()

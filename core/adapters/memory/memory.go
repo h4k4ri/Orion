@@ -1,21 +1,12 @@
-// Package memory provides thread-safe, in-memory implementations of the
-// repository ports declared in core/ports. They exist so a control-plane
-// process can boot without PostgreSQL (development, tests and demos) while
-// exercising the exact same service and runtime code paths used against the
-// postgres adapters.
+// Package memory provides thread-safe in-memory implementations of the
+// repository ports in core/ports, so a control-plane process can boot without
+// PostgreSQL (development, tests and demos) through the same service and
+// runtime code paths used against the postgres adapters.
 //
-// Semantics mirrored from the postgres adapters:
-//   - Get/List never return a deleted/missing row: they report ErrNotFound
-//     (wrapped, so errors.Is works);
-//   - Create rejects a duplicate primary key with ErrAlreadyExists;
-//   - Update of an unknown row reports ErrNotFound (the postgres adapter is
-//     silently a no-op there, the memory adapter is explicit);
-//   - Delete of an unknown row reports ErrNotFound;
-//   - every value handed out is a deep copy, so callers can mutate the
-//     result without corrupting the store (concurrent readers are safe).
-//
-// The context argument is accepted for port compatibility and is not
-// observed: an in-memory store has no I/O to cancel.
+// Values are handed out as deep copies, Update/Delete of an unknown row report
+// ErrNotFound (the postgres adapter is a silent no-op for Update), and the
+// context argument is accepted for port compatibility only: an in-memory store
+// has no I/O to cancel.
 package memory
 
 import (
@@ -27,7 +18,6 @@ import (
 	"github.com/horizon/orion/core/ports"
 )
 
-// Sentinel errors shared by every repository in this package.
 var (
 	// ErrNotFound is returned when the requested row does not exist.
 	ErrNotFound = errors.New("not found")
@@ -40,7 +30,6 @@ func IsNotFound(err error) bool {
 	return errors.Is(err, ErrNotFound)
 }
 
-// Compile-time assertions that the concrete stores satisfy the ports.
 var (
 	_ ports.ResourceRepository      = (*ResourceRepository)(nil)
 	_ ports.OperationRepository     = (*OperationRepository)(nil)
@@ -60,7 +49,6 @@ func cloneRaw(raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-// cloneTime returns a copy of the optional timestamp pointer.
 func cloneTime(t *time.Time) *time.Time {
 	if t == nil {
 		return nil

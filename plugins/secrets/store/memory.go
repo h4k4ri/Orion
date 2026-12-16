@@ -7,9 +7,8 @@ import (
 	"time"
 )
 
-// Memory is an in-memory Store used by tests and by plugins running without
-// a database. Every mutation happens under one lock, so concurrent upserts of
-// the same (projectID, name) serialize and produce consecutive versions.
+// Memory is an in-memory Store for tests and for plugins without a database.
+// Mutations hold one lock, so concurrent upserts of the same key serialize.
 type Memory struct {
 	mu        sync.RWMutex
 	secrets   map[string]Secret
@@ -23,13 +22,11 @@ func NewMemory() *Memory {
 
 var _ Store = (*Memory)(nil)
 
-// keyOf builds the (projectID, name) map key.
 func keyOf(projectID, name string) string {
 	return projectID + "\x00" + name
 }
 
-// Close releases the store. Memory holds no external resource, so it never
-// fails.
+// Close releases the store; Memory holds no external resource.
 func (m *Memory) Close() error {
 	return nil
 }
@@ -118,9 +115,7 @@ func (m *Memory) RecordRotation(_ context.Context, rotation Rotation) error {
 	return nil
 }
 
-// Rotations returns the recorded rotation intents in order. It is the
-// test-facing view of the emission intent that the plugin keeps until the
-// event bus wiring lands.
+// Rotations returns the recorded rotation intents in order.
 func (m *Memory) Rotations() []Rotation {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

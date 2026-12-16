@@ -1,17 +1,9 @@
 // Package kernel wires the Orion v12 microkernel — core services, adapters
-// and the plugin service bus — into the orion-api HTTP process.
-//
-// Two storage backends are supported, selected by ORION_DB_DSN:
-//
-//   - set:   a pgx pool is opened, the embedded SQL migrations are applied
-//     under the "orion" schema and core/adapters/postgres becomes the store;
-//   - empty: core/adapters/memory is used, so the API boots with no external
-//     dependency (development, tests and demos). Nothing is seeded.
-//
-// ORION_CONTRACTS_DIR selects the official contract specs directory
-// (default "contracts/specs/v1"). A specs directory that cannot be loaded is
-// not fatal: the API keeps booting with an empty contract registry and logs a
-// warning, because contract discovery must not take the control plane down.
+// and the plugin service bus — into the orion-api HTTP process. ORION_DB_DSN
+// selects PostgreSQL or the in-memory store; ORION_CONTRACTS_DIR selects the
+// official contract specs. An unloadable contracts directory degrades to an
+// empty registry, because contract discovery must not take the control plane
+// down.
 package kernel
 
 import (
@@ -49,8 +41,7 @@ type Kernel struct {
 	// ResourceRuntime schedules generic resource actions.
 	ResourceRuntime *runtime.ResourceRuntime
 	// ResourceRepo is the raw resource store; the HTTP list endpoint uses it
-	// to answer project-agnostic listings (optional exposure beyond the
-	// services above).
+	// to answer project-agnostic listings.
 	ResourceRepo ports.ResourceRepository
 	// ProviderRepo stores providers (required before creating resources).
 	ProviderRepo ports.ProviderRepository
@@ -67,9 +58,9 @@ type Kernel struct {
 	store *pgstore.Store
 }
 
-// New builds the kernel from the environment (ORION_DB_DSN,
-// ORION_CONTRACTS_DIR). It only fails on a real backend error: a missing or
-// unloadable contracts directory degrades to an empty registry.
+// New builds the kernel from the environment. It only fails on a real backend
+// error: a missing or unloadable contracts directory degrades to an empty
+// registry.
 func New(ctx context.Context, logger *slog.Logger) (*Kernel, error) {
 	if logger == nil {
 		logger = slog.Default()
@@ -159,17 +150,11 @@ func IsNotFound(err error) bool {
 	return memory.IsNotFound(err) || isPgMissingRow(err)
 }
 
-// ---------------------------------------------------------------------------
-// Resource operator
-// ---------------------------------------------------------------------------
-
 // pluginOperator adapts the plugin registry to runtime.ResourceOperator so
 // ResourceRuntime drives generic resource lifecycle through the registered
-// plugin instead of a hard-coded backend. It resolves the provider of the
-// resource and forwards the operation to that provider's plugin client.
-//
-// It implements ResourceAwareOperator so the resource kind/version reach the
-// plugin (provider names are configuration labels, never protocol kinds).
+// plugin instead of a hard-coded backend. It implements ResourceAwareOperator
+// so the resource kind/version reach the plugin: provider names are
+// configuration labels, never protocol kinds.
 type pluginOperator struct {
 	providers ports.ProviderRepository
 	plugins   *coreplugins.PluginRegistry
@@ -179,8 +164,8 @@ func newPluginOperator(providers ports.ProviderRepository, plugins *coreplugins.
 	return &pluginOperator{providers: providers, plugins: plugins}
 }
 
-// InvokeResource is the provider-only entry point. ResourceRuntime always
-// takes the resource-aware path below; this variant exists to satisfy
+// InvokeResource is the provider-only entry point; ResourceRuntime always
+// takes the resource-aware path below. It exists to satisfy
 // runtime.ResourceOperator for callers that only know the provider.
 func (o *pluginOperator) InvokeResource(ctx context.Context, providerID, operation string, input json.RawMessage) (*runtime.InvokeResult, error) {
 	prov, err := o.providers.Get(ctx, providerID)

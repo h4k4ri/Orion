@@ -206,8 +206,7 @@ func (v *Validator) ValidateServiceSpec(kind, version string) error {
 }
 
 // ValidateWorkflowSpec checks a workflow contract reference: the kind must be
-// well formed (official kinds are restricted to the known list) and the only
-// supported version is v1.
+// well formed and the only supported version is v1.
 func (v *Validator) ValidateWorkflowSpec(kind, version string) error {
 	if err := validateKindShape(kind); err != nil {
 		return err
@@ -244,10 +243,8 @@ var thirdPartyNamespacePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9
 // dot-separated identifiers such as "analytics.pipeline".
 var thirdPartyNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*$`)
 
-// validateKindShape enforces the namespace/name shape of every kind.
-// Official kinds keep the "orion.io/" namespace and are checked against the
-// known* lists; any other namespace must be a valid reverse-DNS namespace
-// with a lowercase dot-separated name.
+// validateKindShape enforces the namespace/name shape of every kind; official
+// kinds are restricted to the orion.io namespace and the known* lists.
 func validateKindShape(kind string) error {
 	if kind == "" {
 		return fmt.Errorf("kind is required")
@@ -331,7 +328,6 @@ func (v *Validator) ValidateCapabilityDependencies(
 ) []ValidationError {
 	var errors []ValidationError
 
-	// Check snapshots: true requires storage.snapshot implementation
 	if snapshots, ok := capabilities["snapshots"]; ok {
 		if snapshots == true {
 			hasSnapshotImpl := false

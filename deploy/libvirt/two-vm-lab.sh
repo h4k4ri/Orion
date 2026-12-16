@@ -605,7 +605,7 @@ Next steps:
        scp packaging/deb/out/orion-common_*.deb packaging/deb/out/orion-control-plane_*.deb packaging/deb/out/orion-cli_*.deb ${VM_SSH_USER}@${CONTROL_IP}:~/
        scp packaging/deb/out/orion-common_*.deb packaging/deb/out/orion-host-agents_*.deb ${VM_SSH_USER}@${EDGE_IP}:~/
   3. Follow the manual Orion install from:
-       docs/two-vm-install.md
+       docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md
 
 Useful commands:
   sudo virsh -c ${LIBVIRT_URI} list --all

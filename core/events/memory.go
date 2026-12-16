@@ -10,9 +10,9 @@ import (
 // MemoryStore is an in-memory Store used by tests and single-node setups.
 // It is safe for concurrent use and deduplicates by event id.
 type MemoryStore struct {
-	mu     sync.RWMutex
-	byID   map[string]*Event
-	ids    []string // insertion order, kept deterministic for replay
+	mu   sync.RWMutex
+	byID map[string]*Event
+	ids  []string // insertion order, kept deterministic for replay
 }
 
 // NewMemoryStore returns an empty in-memory store.
@@ -32,7 +32,7 @@ func (s *MemoryStore) Append(ctx context.Context, event *Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, exists := s.byID[event.ID]; exists {
-		return nil // dedup: same id twice is a success, not an error
+		return nil
 	}
 	s.byID[event.ID] = event.Clone()
 	s.ids = append(s.ids, event.ID)

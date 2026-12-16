@@ -22,11 +22,11 @@ type ErrorInfo struct {
 }
 
 type PaginatedResponse struct {
-	Items      interface{} `json:"items"`
-	Total      int         `json:"total"`
-	Page       int         `json:"page"`
-	PageSize   int         `json:"pageSize"`
-	HasMore    bool        `json:"hasMore"`
+	Items    interface{} `json:"items"`
+	Total    int         `json:"total"`
+	Page     int         `json:"page"`
+	PageSize int         `json:"pageSize"`
+	HasMore  bool        `json:"hasMore"`
 }
 
 type HandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request) error
@@ -147,7 +147,6 @@ func RequestIDMiddleware(requestIDHeader string) Middleware {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			reqID := r.Header.Get(requestIDHeader)
 			if reqID == "" {
-				// Generate one if not provided
 				ctx := context.WithValue(r.Context(), "request_id", generateRequestID())
 				w.Header().Set(requestIDHeader, getRequestIDFromContext(ctx))
 				r = r.WithContext(ctx)
@@ -180,7 +179,6 @@ type contextKey string
 const requestIDKey contextKey = "request_id"
 
 func generateRequestID() string {
-	// Simple implementation - in production use uuid or similar
 	return "req-" + randomString(16)
 }
 

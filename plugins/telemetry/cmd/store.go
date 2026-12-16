@@ -57,9 +57,8 @@ type persistedMetric struct {
 	PromName   string                               `json:"prom_name"`
 }
 
-// load restores the durable telemetry snapshot. A missing file is treated as
-// a fresh installation; malformed state is rejected so operators do not run
-// with silently lost metrics and alert state.
+// load restores the durable telemetry snapshot. A missing file is a fresh
+// installation; malformed state is rejected so metrics are not silently lost.
 func (s *telemetryStore) load() error {
 	if strings.TrimSpace(s.stateFile) == "" {
 		return nil

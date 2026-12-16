@@ -1,9 +1,5 @@
 package orion
 
-// services_test.go exercises POST /v1/services/{namespace}/{name}/
-// {version}/invoke/{method}: success, plugin failure and the 404 answer of
-// an unimplemented contract.
-
 import (
 	"context"
 	"encoding/json"

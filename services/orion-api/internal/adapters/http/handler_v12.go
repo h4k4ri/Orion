@@ -1,17 +1,5 @@
 package httpadapter
 
-// handler_v12.go exposes the generic Orion v12 API: contract/plugin/service
-// discovery, generic resources and operations, service-bus invocation and
-// synchronous workflow executions. Every route is mounted inside the same
-// authenticated, rate-limited group as the pre-v12 routes (see Routes in
-// handler.go) and therefore requires the same bearer token.
-//
-// Error format follows the existing handler: {"error":{"code","message"}}
-// through apierror.Write.
-//
-// Storage is selected by the kernel (services/orion-api/internal/kernel):
-// PostgreSQL when ORION_DB_DSN is set, in-memory otherwise.
-
 import (
 	"context"
 	"crypto/rand"
@@ -36,10 +24,6 @@ import (
 	"github.com/horizon/orion/libs/go/kit/httpx"
 	"github.com/horizon/orion/services/orion-api/internal/kernel"
 )
-
-// ---------------------------------------------------------------------------
-// Response views
-// ---------------------------------------------------------------------------
 
 type contractSummary struct {
 	Kind      string `json:"kind"`
@@ -84,12 +68,8 @@ type capabilityView struct {
 	Capabilities map[string]interface{} `json:"capabilities"`
 }
 
-// ---------------------------------------------------------------------------
-// Workflow execution store
-// ---------------------------------------------------------------------------
-
 // ErrorDetail is the failure detail shared by service invocations and
-// workflow executions: {"code","message"}.
+// workflow executions.
 type ErrorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -104,8 +84,7 @@ func toErrorDetail(e *coreplugins.OrionError) *ErrorDetail {
 
 // ExecutionRecord is the in-memory record of a workflow execution. The v12
 // runtime executes workflows synchronously, so a record is always terminal
-// (SUCCEEDED or FAILED) when it is stored. Asynchronous execution is a
-// future milestone: cancel therefore always reports COMPLETED.
+// (SUCCEEDED or FAILED) when stored and cancel always reports COMPLETED.
 type ExecutionRecord struct {
 	ExecutionID string          `json:"executionId"`
 	Kind        string          `json:"kind"`
@@ -159,14 +138,9 @@ func newExecutionID() string {
 	return "exec-" + hex.EncodeToString(buf[:])
 }
 
-// ---------------------------------------------------------------------------
-// Route mounting
-// ---------------------------------------------------------------------------
-
-// mountV12 registers the generic v12 routes on r. It is only called when the
-// handler has a kernel; without one the process serves the pre-v12 API.
+// mountV12 registers the generic v12 routes; it is only called when the
+// handler has a kernel.
 func (h *Handler) mountV12(r chi.Router) {
-	// Discovery
 	r.Get("/v1/contracts", h.handleListContracts)
 	r.Get("/v1/contracts/{namespace}/{name}/{version}", h.handleGetContract)
 
@@ -182,25 +156,20 @@ func (h *Handler) mountV12(r chi.Router) {
 	r.Post("/v1/providers", h.handleCreateProvider)
 	r.Delete("/v1/providers/{providerID}", h.handleDeleteProvider)
 
-	// Resources and operations
 	r.Post("/v1/resources", h.handleCreateResource)
 	r.Get("/v1/resources", h.handleListResources)
 	r.Get("/v1/resources/{resourceID}", h.handleGetResource)
 	r.Patch("/v1/resources/{resourceID}", h.handlePatchResource)
 	r.Delete("/v1/resources/{resourceID}", h.handleDeleteResource)
 	r.Post("/v1/resources/{resourceID}/actions/{action}", h.handleResourceAction)
+	r.Get("/v1/operations", h.handleListOperations)
 	r.Post("/v1/operations/{operationID}/cancel", h.handleCancelOperation)
 
-	// Services and workflows
 	r.Post("/v1/services/{namespace}/{name}/{version}/invoke/{method}", h.handleInvokeService)
 	r.Post("/v1/workflows/{namespace}/{name}/{version}/executions", h.handleStartWorkflowExecution)
 	r.Get("/v1/executions/{executionID}", h.handleGetExecution)
 	r.Post("/v1/executions/{executionID}/cancel", h.handleCancelExecution)
 }
-
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
 
 func (h *Handler) ensureKernel(w http.ResponseWriter) bool {
 	if h.kernel == nil {
@@ -310,10 +279,6 @@ func (h *Handler) writeBusError(w http.ResponseWriter, err error) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Discovery: contracts
-// ---------------------------------------------------------------------------
-
 func (h *Handler) handleListContracts(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureKernel(w) {
 		return
@@ -344,10 +309,6 @@ func (h *Handler) handleGetContract(w http.ResponseWriter, r *http.Request) {
 		Definition: c.Definition,
 	}})
 }
-
-// ---------------------------------------------------------------------------
-// Discovery: plugins
-// ---------------------------------------------------------------------------
 
 // pluginView builds the API view of a registered plugin. Health is read
 // through the registry lock (the supervisor may be updating it
@@ -442,10 +403,6 @@ func (h *Handler) handleCreatePlugin(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"pluginId": pluginID})
 }
 
-// ---------------------------------------------------------------------------
-// Discovery: services and capabilities
-// ---------------------------------------------------------------------------
-
 // handleListServices aggregates the "implementsServices" declarations of
 // every registered manifest into kind/version entries with the plugins that
 // implement them.
@@ -521,11 +478,6 @@ func (h *Handler) handleListCapabilities(w http.ResponseWriter, r *http.Request)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"capabilities": out})
 }
 
-// ---------------------------------------------------------------------------
-// Discovery: providers
-// ---------------------------------------------------------------------------
-
-// handleListProviders lists the providers of the provider repository.
 func (h *Handler) handleListProviders(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureKernel(w) {
 		return
@@ -593,10 +545,6 @@ func (h *Handler) handleDeleteProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// ---------------------------------------------------------------------------
-// Resources
-// ---------------------------------------------------------------------------
 
 func (h *Handler) handleCreateResource(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureKernel(w) {
@@ -834,9 +782,52 @@ func (h *Handler) visibleTo(actor authn.Actor, tenantID string) bool {
 	return tenant == "" || tenantID == tenant
 }
 
-// ---------------------------------------------------------------------------
-// Operations
-// ---------------------------------------------------------------------------
+// handleListOperations returns the operations recorded for one resource
+// (?resourceId=...), newest first, so a consumer can follow the latest
+// provisioning operation without knowing its id in advance. The resource must
+// belong to the caller's tenant: a missing or foreign resource answers 404.
+func (h *Handler) handleListOperations(w http.ResponseWriter, r *http.Request) {
+	if !h.ensureKernel(w) {
+		return
+	}
+	actor, ok := requireActor(w, r)
+	if !ok {
+		return
+	}
+	resourceID := strings.TrimSpace(r.URL.Query().Get("resourceId"))
+	if resourceID == "" {
+		apierror.Write(w, http.StatusBadRequest, "invalid_request", "resourceId is required")
+		return
+	}
+	resource, err := h.kernel.ResourceService.GetResource(r.Context(), resourceID)
+	if err != nil {
+		h.writeKernelError(w, err, "list operations")
+		return
+	}
+	if !h.visibleTo(actor, resource.TenantID) {
+		apierror.Write(w, http.StatusNotFound, "not_found", "resource not found")
+		return
+	}
+	operations, err := h.kernel.OperationService.ListByResource(r.Context(), resourceID)
+	if err != nil {
+		h.writeKernelError(w, err, "list operations")
+		return
+	}
+	out := make([]*domain.Operation, 0, len(operations))
+	for _, op := range operations {
+		if op != nil && op.TenantID != "" && !h.visibleTo(actor, op.TenantID) {
+			continue
+		}
+		out = append(out, op)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		return out[i].OperationID < out[j].OperationID
+	})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"operations": out})
+}
 
 func (h *Handler) handleCancelOperation(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureKernel(w) {
@@ -849,10 +840,6 @@ func (h *Handler) handleCancelOperation(w http.ResponseWriter, r *http.Request) 
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"operation": operation})
 }
-
-// ---------------------------------------------------------------------------
-// Services: synchronous invocation
-// ---------------------------------------------------------------------------
 
 func (h *Handler) handleInvokeService(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureKernel(w) {
@@ -915,10 +902,6 @@ func toResourceResponse(r *domain.Resource) *resourceservice.ResourceResponse {
 		UpdatedAt:   r.UpdatedAt,
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Workflows: synchronous executions
-// ---------------------------------------------------------------------------
 
 func (h *Handler) handleStartWorkflowExecution(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureKernel(w) {

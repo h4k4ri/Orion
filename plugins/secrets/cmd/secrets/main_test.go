@@ -35,10 +35,8 @@ func stringsOf(t *testing.T, value interface{}) []string {
 	}
 }
 
-// TestRegisterDeclaresEveryContract asserts the manifest carries exactly the
-// official contracts of the plugin: the secret.secret resource with create
-// and delete, the secret.manager service with accessSecret and the published
-// secret.rotated event.
+// TestRegisterDeclaresEveryContract asserts the manifest carries the official
+// contracts of the plugin.
 func TestRegisterDeclaresEveryContract(t *testing.T) {
 	t.Setenv(DatabaseEnv, "")
 	p := newPlugin()
@@ -88,8 +86,6 @@ func TestRegisterDeclaresEveryContract(t *testing.T) {
 	}
 }
 
-// TestRegisterRejectsDuplicate asserts a second registration of the same
-// contract fails instead of silently overwriting the first one.
 func TestRegisterRejectsDuplicate(t *testing.T) {
 	t.Setenv(DatabaseEnv, "")
 	p := newPlugin()
@@ -139,7 +135,6 @@ func TestPluginHandlersRoundTrip(t *testing.T) {
 		t.Fatalf("create response leaks the value: %s", created.Result)
 	}
 
-	// The generated id lives in the store: secret-<8hex>.
 	listed, err := activeStore.List(ctx, "proj-1")
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("List = %+v, %v", listed, err)
@@ -148,7 +143,6 @@ func TestPluginHandlersRoundTrip(t *testing.T) {
 		t.Fatalf("stored id = %q, want secret-<8hex>", listed[0].ID)
 	}
 
-	// Recreating the same name rotates: version v2 plus a recorded intent.
 	rotated, err := resource.Ops["create"](ctx, &plugin.ResourceRequest{
 		RequestID: "req-2", Operation: "create",
 		Payload: []byte(`{"name":"db-password","projectId":"proj-1","value":"second-value"}`),
@@ -212,7 +206,6 @@ func TestPluginHandlersRoundTrip(t *testing.T) {
 		}
 	}
 
-	// An unknown secret reports NOT_FOUND as a service error.
 	missing, err := access(ctx, &plugin.ServiceRequest{
 		RequestID: "req-4", Method: "accessSecret",
 		Payload: []byte(`{"name":"missing","projectId":"proj-1"}`),
@@ -224,7 +217,6 @@ func TestPluginHandlersRoundTrip(t *testing.T) {
 		t.Fatalf("accessSecret(missing) = %+v, want NOT_FOUND", missing)
 	}
 
-	// Delete removes the secret; accessSecret then reports NOT_FOUND.
 	deleted, err := resource.Ops["delete"](ctx, &plugin.ResourceRequest{
 		RequestID: "req-5", Operation: "delete",
 		Payload: []byte(`{"name":"db-password","projectId":"proj-1"}`),

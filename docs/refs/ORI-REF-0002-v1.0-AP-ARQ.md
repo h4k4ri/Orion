@@ -1,3 +1,14 @@
+---
+id: ORI-REF-0002
+evento: REF
+numero: "0002"
+versao: v1.0
+ee: AP
+tc: ARQ
+titulo: "OpenStack Service Model Reference"
+atualizado_em: 2026-12-16
+---
+
 # OpenStack Service Model Reference
 
 Este documento registra o que o Orion deve reaproveitar do modelo padrao do OpenStack e o que deve simplificar deliberadamente.

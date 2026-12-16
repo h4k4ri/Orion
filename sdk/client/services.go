@@ -28,12 +28,6 @@ func (s *ServicesService) List() ([]ServiceInfo, error) {
 //
 // kind must be a single "namespace/name" pair; it is split into the two
 // path segments the handler expects (the slash is never escaped).
-//
-// The result is the invoke envelope: success reports whether the plugin
-// answered successfully, result carries the raw output (only present on
-// success), apiErr carries the {"code","message"} failure detail of the
-// plugin, and err reports transport failures or non-2xx HTTP answers such
-// as 404 "no_implementation" (*APIError).
 func (s *ServicesService) Invoke(ctx context.Context, kind, version, method string, input any) (bool, json.RawMessage, *OrionError, error) {
 	path, err := servicePath("/v1/services", kind, version, "/invoke/"+url.PathEscape(method))
 	if err != nil {

@@ -1,3 +1,14 @@
+---
+id: ORI-REPORT-0001
+evento: REPORT
+numero: "0001"
+versao: v1.0
+ee: AP
+tc: ARQ
+titulo: "OpenStack gap closure"
+atualizado_em: 2026-12-16
+---
+
 # OpenStack gap closure
 
 Implementacoes que ja estao no codigo do Orion:

@@ -11,12 +11,8 @@ import (
 	"fmt"
 )
 
-// Runner executes the infrastructure operations of a workspace.
-//
-// Apply receives the plan produced by PlanDiff and returns the state patch
-// that must be persisted; Destroy removes the infrastructure of the
-// workspace; PlanDiff compares the desired specification with the saved
-// state and returns the human readable difference.
+// Runner executes the infrastructure operations of a workspace. Apply
+// returns the state patch the caller must persist.
 type Runner interface {
 	Apply(ctx context.Context, workspace string, plan []byte) (statePatch []byte, err error)
 	Destroy(ctx context.Context, workspace string) error

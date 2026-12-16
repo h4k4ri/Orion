@@ -901,7 +901,6 @@ func composePortStatus(port networkkit.Port, ovnUp *bool) string {
 	case "error":
 		return "error"
 	case "", "ready":
-		// continue
 	default:
 		if port.BindingHostID != "" {
 			return "binding"

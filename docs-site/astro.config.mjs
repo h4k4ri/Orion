@@ -24,15 +24,19 @@ export default defineConfig({
         },
         {
           label: 'Arquitetura',
-          autogenerate: { directory: 'architecture' },
+          items: [{ autogenerate: { directory: 'architecture' } }],
         },
         {
           label: 'Serviços',
-          autogenerate: { directory: 'services' },
+          items: [{ autogenerate: { directory: 'services' } }],
         },
         {
           label: 'Referência',
-          autogenerate: { directory: 'reference' },
+          items: [{ autogenerate: { directory: 'reference' } }],
+        },
+        {
+          label: 'API Reference',
+          link: '/api-reference/',
         },
       ],
     }),

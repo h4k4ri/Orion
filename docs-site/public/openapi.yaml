@@ -1,0 +1,1484 @@
+openapi: 3.1.0
+info:
+  title: Orion API
+  version: 12.0.0
+  description: |
+    API pública v12 do `orion-api`: microkernel contract-driven do Orion.
+
+    Rotas sob `/v1` exigem bearer token emitido pelo `orion-identity`
+    (`Authorization: Bearer <token>`). `/healthz` e `/readyz` são públicas.
+    O tenant é derivado do escopo `project` do token.
+servers:
+  - url: http://localhost:8080
+    description: orion-api local (docker compose / development)
+  - url: http://orion-api:8080
+    description: orion-api na rede interna do compose
+tags:
+  - name: System
+    description: Health e readiness públicos.
+  - name: Discovery
+    description: Catálogo de contratos, serviços e capabilities.
+  - name: Plugins
+    description: Registro e health de plugins.
+  - name: Providers
+    description: Instâncias configuradas de plugins usadas pelos resources.
+  - name: Resources
+    description: CRUD e ações genéricas de resources.
+  - name: Operations
+    description: Operações duráveis de ciclo de vida.
+  - name: Services
+    description: Invocação síncrona de serviços de contrato.
+  - name: Workflows
+    description: Execuções de workflows (síncronas no runtime v12).
+  - name: Legacy
+    description: Rotas pré-v12 mantidas para compatibilidade (`servers`, `tasks`, `volumes`).
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      tags: [System]
+      summary: Liveness
+      operationId: getHealthz
+      security: []
+      responses:
+        '200':
+          description: Processo vivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+  /readyz:
+    get:
+      tags: [System]
+      summary: Readiness
+      operationId: getReadyz
+      security: []
+      responses:
+        '200':
+          description: Processo pronto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+  /v1/contracts:
+    get:
+      tags: [Discovery]
+      summary: Lista contratos oficiais e instalados
+      operationId: listContracts
+      responses:
+        '200':
+          description: Catálogo de contratos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractsEnvelope'
+  /v1/contracts/{namespace}/{name}/{version}:
+    get:
+      tags: [Discovery]
+      summary: Detalha um contrato
+      operationId: getContract
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Name'
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '200':
+          description: Definição do contrato.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/plugins:
+    get:
+      tags: [Plugins]
+      summary: Lista plugins registrados com health e unmetRequires
+      operationId: listPlugins
+      responses:
+        '200':
+          description: Plugins registrados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginsEnvelope'
+    post:
+      tags: [Plugins]
+      summary: Registra um plugin pelo manifesto
+      operationId: createPlugin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PluginRegistrationRequest'
+      responses:
+        '201':
+          description: Plugin registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginCreatedEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/plugins/{pluginID}:
+    get:
+      tags: [Plugins]
+      summary: Detalha um plugin
+      operationId: getPlugin
+      parameters:
+        - $ref: '#/components/parameters/PluginID'
+      responses:
+        '200':
+          description: Plugin registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Plugins]
+      summary: Remove um plugin
+      operationId: deletePlugin
+      parameters:
+        - $ref: '#/components/parameters/PluginID'
+      responses:
+        '204':
+          description: Plugin removido.
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/services:
+    get:
+      tags: [Discovery]
+      summary: Lista serviços de contrato implementados por plugins
+      operationId: listServices
+      responses:
+        '200':
+          description: Serviços descobertos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicesEnvelope'
+  /v1/capabilities:
+    get:
+      tags: [Discovery]
+      summary: Lista capabilities declaradas pelos plugins
+      operationId: listCapabilities
+      responses:
+        '200':
+          description: Capabilities agregadas por kind@version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesEnvelope'
+  /v1/providers:
+    get:
+      tags: [Providers]
+      summary: Lista providers
+      operationId: listProviders
+      responses:
+        '200':
+          description: Providers registrados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvidersEnvelope'
+    post:
+      tags: [Providers]
+      summary: Cria um provider
+      operationId: createProvider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderRegistrationRequest'
+      responses:
+        '201':
+          description: Provider criado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/providers/{providerID}:
+    delete:
+      tags: [Providers]
+      summary: Remove um provider
+      operationId: deleteProvider
+      parameters:
+        - $ref: '#/components/parameters/ProviderID'
+      responses:
+        '204':
+          description: Provider removido.
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/resources:
+    get:
+      tags: [Resources]
+      summary: Lista resources do tenant
+      operationId: listResources
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+          example: orion.io/storage.volume
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Resources do tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourcesEnvelope'
+    post:
+      tags: [Resources]
+      summary: Cria um resource (provisionamento assíncrono)
+      operationId: createResource
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResourceRequest'
+      responses:
+        '202':
+          description: Resource aceito; `resource.operationId` identifica a operação de criação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/resources/{resourceID}:
+    get:
+      tags: [Resources]
+      summary: Obtém um resource
+      operationId: getResource
+      parameters:
+        - $ref: '#/components/parameters/ResourceID'
+      responses:
+        '200':
+          description: Resource encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Resources]
+      summary: Atualiza o spec desejado de um resource
+      operationId: patchResource
+      parameters:
+        - $ref: '#/components/parameters/ResourceID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchResourceRequest'
+      responses:
+        '202':
+          description: Atualização aceita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Resources]
+      summary: Remove um resource (assíncrono)
+      operationId: deleteResource
+      parameters:
+        - $ref: '#/components/parameters/ResourceID'
+      responses:
+        '202':
+          description: Exclusão aceita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResourceResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/resources/{resourceID}/actions/{action}:
+    post:
+      tags: [Resources]
+      summary: Dispara uma ação genérica no resource
+      operationId: startResourceAction
+      parameters:
+        - $ref: '#/components/parameters/ResourceID'
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+          example: resize
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceActionRequest'
+      responses:
+        '202':
+          description: Ação iniciada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Resource já possui operação em andamento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/operations:
+    get:
+      tags: [Operations]
+      summary: Lista operações de um resource
+      operationId: listOperations
+      parameters:
+        - name: resourceId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Resource do tenant atual.
+      responses:
+        '200':
+          description: Operações do resource, mais recentes primeiro.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationsEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/operations/{operationID}:
+    get:
+      tags: [Operations]
+      summary: Obtém uma operação
+      operationId: getOperation
+      parameters:
+        - $ref: '#/components/parameters/OperationID'
+      responses:
+        '200':
+          description: Operação encontrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/operations/{operationID}/cancel:
+    post:
+      tags: [Operations]
+      summary: Cancela uma operação em andamento
+      operationId: cancelOperation
+      parameters:
+        - $ref: '#/components/parameters/OperationID'
+      responses:
+        '200':
+          description: Operação marcada para cancelamento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/services/{namespace}/{name}/{version}/invoke/{method}:
+    post:
+      tags: [Services]
+      summary: Invoca um método de serviço de contrato
+      operationId: invokeService
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Name'
+        - $ref: '#/components/parameters/Version'
+        - name: method
+          in: path
+          required: true
+          schema:
+            type: string
+          example: accessSecret
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvokeRequest'
+      responses:
+        '200':
+          description: Envelope de invocação do plugin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvokeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/workflows/{namespace}/{name}/{version}/executions:
+    post:
+      tags: [Workflows]
+      summary: Executa uma operação de workflow
+      operationId: startWorkflowExecution
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Name'
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowExecutionRequest'
+      responses:
+        '200':
+          description: Resultado síncrono da execução.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowExecutionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/executions/{executionID}:
+    get:
+      tags: [Workflows]
+      summary: Consulta uma execução de workflow
+      operationId: getExecution
+      parameters:
+        - $ref: '#/components/parameters/ExecutionID'
+      responses:
+        '200':
+          description: Registro da execução.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionRecord'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/executions/{executionID}/cancel:
+    post:
+      tags: [Workflows]
+      summary: Tenta cancelar uma execução
+      operationId: cancelExecution
+      description: No runtime v12 as execuções são síncronas; uma execução existente já está terminal e responde 409 `COMPLETED`.
+      parameters:
+        - $ref: '#/components/parameters/ExecutionID'
+      responses:
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Execução já concluída.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/servers:
+    get:
+      tags: [Legacy]
+      summary: Lista servers (rota legada)
+      deprecated: true
+      operationId: listServersLegacy
+      responses:
+        '200':
+          description: Servers do projeto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServersEnvelope'
+    post:
+      tags: [Legacy]
+      summary: Cria um server de forma assíncrona (rota legada)
+      deprecated: true
+      operationId: createServerLegacy
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateServerRequest'
+      responses:
+        '202':
+          description: Criação aceita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateServerAsyncResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/servers/{serverID}:
+    get:
+      tags: [Legacy]
+      summary: Obtém um server (rota legada)
+      deprecated: true
+      operationId: getServerLegacy
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: Server encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Legacy]
+      summary: Remove um server (rota legada)
+      deprecated: true
+      operationId: deleteServerLegacy
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '202':
+          description: Remoção aceita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/servers/{serverID}/attach-volume:
+    post:
+      tags: [Legacy]
+      summary: Anexa um volume ao server (rota legada)
+      deprecated: true
+      operationId: attachServerVolumeLegacy
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachVolumeRequest'
+      responses:
+        '202':
+          description: Anexação aceita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateServerResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/servers/{serverID}/detach-volume:
+    post:
+      tags: [Legacy]
+      summary: Desanexa um volume do server (rota legada)
+      deprecated: true
+      operationId: detachServerVolumeLegacy
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachVolumeRequest'
+      responses:
+        '202':
+          description: Desanexação aceita.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateServerResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{taskID}:
+    get:
+      tags: [Legacy]
+      summary: Consulta uma task (rota legada)
+      deprecated: true
+      operationId: getTaskLegacy
+      parameters:
+        - $ref: '#/components/parameters/TaskID'
+      responses:
+        '200':
+          description: Task encontrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/volumes:
+    get:
+      tags: [Legacy]
+      summary: Lista volumes (rota legada)
+      deprecated: true
+      operationId: listVolumesLegacy
+      responses:
+        '200':
+          description: Volumes do projeto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolumesEnvelope'
+    post:
+      tags: [Legacy]
+      summary: Cria um volume (rota legada)
+      deprecated: true
+      operationId: createVolumeLegacy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVolumeRequest'
+      responses:
+        '201':
+          description: Volume criado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolumeEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/volumes/{volumeID}:
+    get:
+      tags: [Legacy]
+      summary: Obtém um volume (rota legada)
+      deprecated: true
+      operationId: getVolumeLegacy
+      parameters:
+        - $ref: '#/components/parameters/VolumeID'
+      responses:
+        '200':
+          description: Volume encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolumeEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Legacy]
+      summary: Remove um volume (rota legada)
+      deprecated: true
+      operationId: deleteVolumeLegacy
+      parameters:
+        - $ref: '#/components/parameters/VolumeID'
+      responses:
+        '204':
+          description: Volume removido.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token opaco emitido pelo orion-identity.
+  parameters:
+    Namespace:
+      name: namespace
+      in: path
+      required: true
+      schema:
+        type: string
+      example: orion.io
+    Name:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+      example: secret.manager
+    Version:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
+      example: v1
+    PluginID:
+      name: pluginID
+      in: path
+      required: true
+      schema:
+        type: string
+    ProviderID:
+      name: providerID
+      in: path
+      required: true
+      schema:
+        type: string
+    ResourceID:
+      name: resourceID
+      in: path
+      required: true
+      schema:
+        type: string
+    OperationID:
+      name: operationID
+      in: path
+      required: true
+      schema:
+        type: string
+    ExecutionID:
+      name: executionID
+      in: path
+      required: true
+      schema:
+        type: string
+    ServerID:
+      name: serverID
+      in: path
+      required: true
+      schema:
+        type: string
+    TaskID:
+      name: taskID
+      in: path
+      required: true
+      schema:
+        type: string
+    VolumeID:
+      name: volumeID
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+      description: Retry com a mesma chave resolve para o mesmo resource/operação.
+  responses:
+    BadRequest:
+      description: Requisição inválida.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: Chamador não autorizado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Recurso não encontrado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: Conflito de estado/recurso.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    StatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/Error'
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ContractSummary:
+      type: object
+      required: [kind, version, type, packageId]
+      properties:
+        kind:
+          type: string
+        version:
+          type: string
+        type:
+          type: string
+          enum: [resource, relationship, service, event, workflow]
+        packageId:
+          type: string
+    ContractDetail:
+      allOf:
+        - $ref: '#/components/schemas/ContractSummary'
+        - type: object
+          properties:
+            definition:
+              type: object
+              additionalProperties: true
+    ContractsEnvelope:
+      type: object
+      required: [contracts]
+      properties:
+        contracts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContractSummary'
+    ContractEnvelope:
+      type: object
+      required: [contract]
+      properties:
+        contract:
+          $ref: '#/components/schemas/ContractDetail'
+    PluginHealth:
+      type: object
+      properties:
+        state:
+          type: string
+        message:
+          type: string
+        lastCheck:
+          type: string
+          format: date-time
+    Plugin:
+      type: object
+      required: [pluginId, name, version, vendor, endpoint, health, unmetRequires]
+      properties:
+        pluginId:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        vendor:
+          type: string
+        endpoint:
+          type: string
+        health:
+          $ref: '#/components/schemas/PluginHealth'
+        unmetRequires:
+          type: array
+          items:
+            type: string
+    PluginsEnvelope:
+      type: object
+      required: [plugins]
+      properties:
+        plugins:
+          type: array
+          items:
+            $ref: '#/components/schemas/Plugin'
+    PluginEnvelope:
+      type: object
+      required: [plugin]
+      properties:
+        plugin:
+          $ref: '#/components/schemas/Plugin'
+    PluginRegistrationRequest:
+      type: object
+      required: [name, version]
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        vendor:
+          type: string
+        endpoint:
+          type: string
+          example: plugin-billing:50061
+        manifest:
+          type: object
+          additionalProperties: true
+    PluginCreatedEnvelope:
+      type: object
+      required: [pluginId]
+      properties:
+        pluginId:
+          type: string
+    ServiceInfo:
+      type: object
+      required: [kind, version, plugins]
+      properties:
+        kind:
+          type: string
+        version:
+          type: string
+        plugins:
+          type: array
+          items:
+            type: string
+    ServicesEnvelope:
+      type: object
+      required: [services]
+      properties:
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceInfo'
+    Capability:
+      type: object
+      required: [kind, version, capabilities]
+      properties:
+        kind:
+          type: string
+        version:
+          type: string
+        capabilities:
+          type: object
+          additionalProperties: true
+    CapabilitiesEnvelope:
+      type: object
+      required: [capabilities]
+      properties:
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Capability'
+    Provider:
+      type: object
+      required: [providerId, pluginId, administrativeState, healthState, generation, observedGeneration]
+      properties:
+        providerId:
+          type: string
+        pluginId:
+          type: string
+        nodeId:
+          type: string
+        name:
+          type: string
+        endpoint:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        effectiveCapabilities:
+          type: object
+          additionalProperties: true
+        administrativeState:
+          type: string
+          enum: [ENABLED, DISABLED, DRAINING]
+        healthState:
+          type: string
+          enum: [HEALTHY, DEGRADED, UNHEALTHY, UNKNOWN]
+        generation:
+          type: integer
+        observedGeneration:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+    ProvidersEnvelope:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Provider'
+    ProviderEnvelope:
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          $ref: '#/components/schemas/Provider'
+    ProviderRegistrationRequest:
+      type: object
+      required: [providerId, pluginId]
+      properties:
+        providerId:
+          type: string
+        pluginId:
+          type: string
+        nodeId:
+          type: string
+        endpoint:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+    Resource:
+      type: object
+      required: [id, tenantId, projectId, kind, version, providerId, state, generation, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        projectId:
+          type: string
+        kind:
+          type: string
+        version:
+          type: string
+        providerId:
+          type: string
+        state:
+          type: string
+        desiredSpec:
+          type: object
+          additionalProperties: true
+        actualState:
+          type: object
+          additionalProperties: true
+        operationId:
+          type: string
+          description: Presente na resposta de criação; identifica a operação que provisiona o resource.
+        generation:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ResourceEnvelope:
+      type: object
+      required: [resource]
+      properties:
+        resource:
+          $ref: '#/components/schemas/Resource'
+    ResourcesEnvelope:
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Resource'
+    CreateResourceRequest:
+      type: object
+      required: [kind, providerId]
+      properties:
+        kind:
+          type: string
+          example: orion.io/storage.volume
+        version:
+          type: string
+          default: v1
+        providerId:
+          type: string
+        projectId:
+          type: string
+        spec:
+          type: object
+          additionalProperties: true
+    PatchResourceRequest:
+      type: object
+      required: [spec]
+      properties:
+        spec:
+          type: object
+          additionalProperties: true
+    ResourceActionRequest:
+      type: object
+      properties:
+        spec:
+          type: object
+          additionalProperties: true
+    ActionResponse:
+      type: object
+      required: [started]
+      properties:
+        started:
+          type: boolean
+    DeleteResourceResponse:
+      type: object
+      required: [resourceId]
+      properties:
+        resourceId:
+          type: string
+    Operation:
+      type: object
+      required: [operationId, tenantId, providerId, resource, resourceVersion, operationName, state, attempt, maxAttempts, createdAt]
+      properties:
+        operationId:
+          type: string
+        requestId:
+          type: string
+        idempotencyKey:
+          type: string
+        tenantId:
+          type: string
+        projectId:
+          type: string
+        providerId:
+          type: string
+        resource:
+          type: string
+        resourceVersion:
+          type: string
+        operationName:
+          type: string
+        state:
+          type: string
+          enum: [PENDING, RUNNING, SUCCEEDED, FAILED, CANCELLING, CANCELLED]
+        attempt:
+          type: integer
+        maxAttempts:
+          type: integer
+        errorCode:
+          type: string
+        errorMessage:
+          type: string
+        startedAt:
+          type: [string, "null"]
+          format: date-time
+        deadlineAt:
+          type: [string, "null"]
+          format: date-time
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    OperationEnvelope:
+      type: object
+      required: [operation]
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+    OperationsEnvelope:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+    InvokeRequest:
+      type: object
+      properties:
+        input:
+          type: object
+          additionalProperties: true
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    InvokeResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+        result:
+          type: [object, "null"]
+          additionalProperties: true
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/ErrorDetail'
+            - type: 'null'
+    WorkflowExecutionRequest:
+      type: object
+      required: [operation]
+      properties:
+        operation:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    ExecutionRecord:
+      type: object
+      required: [executionId, kind, operation, state, error, createdAt]
+      properties:
+        executionId:
+          type: string
+        kind:
+          type: string
+        operation:
+          type: string
+        state:
+          type: string
+          enum: [SUCCEEDED, FAILED]
+        result:
+          type: [object, "null"]
+          additionalProperties: true
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/ErrorDetail'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+    WorkflowExecutionResponse:
+      type: object
+      required: [success, error, executionId, state]
+      properties:
+        success:
+          type: boolean
+        result:
+          type: [object, "null"]
+          additionalProperties: true
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/ErrorDetail'
+            - type: 'null'
+        executionId:
+          type: string
+        state:
+          type: string
+          enum: [SUCCEEDED, FAILED]
+    Server:
+      type: object
+      required: [id, project_id, name, image_id, flavor, vcpus, memory_mb, disk_gb, cell_id, host_id, status, task_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        name:
+          type: string
+        image_id:
+          type: string
+        flavor:
+          type: string
+        vcpus:
+          type: integer
+        memory_mb:
+          type: integer
+        disk_gb:
+          type: integer
+        cell_id:
+          type: string
+        host_id:
+          type: string
+        port_ids:
+          type: array
+          items:
+            type: string
+        volume_ids:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+        task_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ServersEnvelope:
+      type: object
+      required: [servers]
+      properties:
+        servers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Server'
+    ServerEnvelope:
+      type: object
+      required: [server]
+      properties:
+        server:
+          $ref: '#/components/schemas/Server'
+    CreateServerRequest:
+      type: object
+      required: [name, image_id, flavor, networks]
+      properties:
+        name:
+          type: string
+        image_id:
+          type: string
+        flavor:
+          type: string
+        networks:
+          type: array
+          items:
+            type: string
+        security_group_ids:
+          type: array
+          items:
+            type: string
+        traits_required:
+          type: array
+          items:
+            type: string
+    CreateServerAsyncResponse:
+      type: object
+      required: [server_id, operation_id, status]
+      properties:
+        server_id:
+          type: string
+        operation_id:
+          type: string
+        status:
+          type: string
+    CreateServerResponse:
+      type: object
+      required: [server, task]
+      properties:
+        server:
+          $ref: '#/components/schemas/Server'
+        task:
+          $ref: '#/components/schemas/Task'
+    AttachVolumeRequest:
+      type: object
+      required: [volume_id]
+      properties:
+        volume_id:
+          type: string
+    Task:
+      type: object
+      required: [id, kind, scope, target_ref, status, requested_by, request_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        scope:
+          type: string
+        target_ref:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, succeeded, failed, cancelled]
+        requested_by:
+          type: string
+        request_id:
+          type: string
+        cell_id:
+          type: string
+        host_id:
+          type: string
+        error_code:
+          type: string
+        error_message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TaskEnvelope:
+      type: object
+      required: [task]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+    Volume:
+      type: object
+      required: [id, project_id, name, size_gb, cell_id, host_id, status, backend_type, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        name:
+          type: string
+        size_gb:
+          type: integer
+        cell_id:
+          type: string
+        host_id:
+          type: string
+        status:
+          type: string
+        backend_type:
+          type: string
+        device_path:
+          type: string
+        attached_server_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    VolumesEnvelope:
+      type: object
+      required: [volumes]
+      properties:
+        volumes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Volume'
+    VolumeEnvelope:
+      type: object
+      required: [volume]
+      properties:
+        volume:
+          $ref: '#/components/schemas/Volume'
+    CreateVolumeRequest:
+      type: object
+      required: [name, size_gb]
+      properties:
+        project_id:
+          type: string
+        name:
+          type: string
+        size_gb:
+          type: integer

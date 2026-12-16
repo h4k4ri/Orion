@@ -38,10 +38,9 @@ func newPlugin() *plugin.Plugin {
 	})
 }
 
-// register wires every billing contract into p: the billing.account resource,
-// the billing.metering, billing.invoice and billing.report services and the
-// event subscriptions. Every Register call is checked, so a duplicate or an
-// empty registration aborts the plugin instead of being silently dropped.
+// register wires every billing contract into p. Every Register call is
+// checked, so a duplicate or an empty registration aborts the plugin instead
+// of being silently dropped.
 func register(p *plugin.Plugin) error {
 	st, err := openStore()
 	if err != nil {
@@ -100,8 +99,6 @@ func register(p *plugin.Plugin) error {
 	return nil
 }
 
-// openStore selects the backing store: PostgreSQL when
-// ORION_BILLING_DATABASE_URL is set, the in-memory store otherwise.
 func openStore() (store.Store, error) {
 	if dsn := os.Getenv(DatabaseEnv); dsn != "" {
 		return store.NewPostgres(context.Background(), dsn)
@@ -127,8 +124,6 @@ func main() {
 		endpoint = ":50051"
 	}
 	log.Printf("Billing plugin starting on %s...", endpoint)
-	// Serve honours ORION_PLUGIN_ENDPOINT and writes the manifest declared by
-	// ORION_PLUGIN_MANIFEST before accepting connections.
 	if err := p.Serve(context.Background(), endpoint); err != nil {
 		log.Fatalf("Failed to serve: %v", err)
 	}

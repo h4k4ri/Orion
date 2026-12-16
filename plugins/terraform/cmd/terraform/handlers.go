@@ -142,8 +142,6 @@ func required(field string) *plugin.WorkflowResponse {
 	return terraform.WorkflowError("INVALID_PAYLOAD", fmt.Errorf("%s is required", field))
 }
 
-// --- stack -----------------------------------------------------------------
-
 func (e *engine) handleStackCreate(ctx context.Context, req *plugin.WorkflowRequest) (*plugin.WorkflowResponse, error) {
 	var in stackInput
 	if err := decodePayload(req, &in); err != nil {
@@ -187,8 +185,6 @@ func (e *engine) handleStackDelete(ctx context.Context, req *plugin.WorkflowRequ
 	}
 	return terraform.WorkflowOK(map[string]interface{}{"name": in.Name, "deleted": true}), nil
 }
-
-// --- workspace -------------------------------------------------------------
 
 func (e *engine) handleWorkspaceCreate(ctx context.Context, req *plugin.WorkflowRequest) (*plugin.WorkflowResponse, error) {
 	var in workspaceInput
@@ -245,8 +241,6 @@ func (e *engine) handleWorkspaceDelete(ctx context.Context, req *plugin.Workflow
 		"stack": in.Stack, "workspace": in.Workspace, "deleted": true,
 	}), nil
 }
-
-// --- plan ------------------------------------------------------------------
 
 func (e *engine) handlePlanGenerate(ctx context.Context, req *plugin.WorkflowRequest) (*plugin.WorkflowResponse, error) {
 	var in planGenerateInput
@@ -309,8 +303,6 @@ func (e *engine) handlePlanApprove(ctx context.Context, req *plugin.WorkflowRequ
 	return terraform.WorkflowOK(map[string]interface{}{"planId": plan.ID, "status": status}), nil
 }
 
-// --- execution -------------------------------------------------------------
-
 func (e *engine) handleExecutionApply(ctx context.Context, req *plugin.WorkflowRequest) (*plugin.WorkflowResponse, error) {
 	var in executionApplyInput
 	if err := decodePayload(req, &in); err != nil {
@@ -360,8 +352,6 @@ func (e *engine) handleExecutionCancel(ctx context.Context, req *plugin.Workflow
 	return terraform.WorkflowOK(map[string]interface{}{"workspace": in.Workspace, "cancelled": true}), nil
 }
 
-// --- state -----------------------------------------------------------------
-
 func (e *engine) handleStateInspect(ctx context.Context, req *plugin.WorkflowRequest) (*plugin.WorkflowResponse, error) {
 	var in stateInspectInput
 	if err := decodePayload(req, &in); err != nil {
@@ -393,8 +383,6 @@ func (e *engine) handleStateImport(ctx context.Context, req *plugin.WorkflowRequ
 	}
 	return terraform.WorkflowOK(map[string]interface{}{"workspace": in.Workspace, "imported": true}), nil
 }
-
-// --- module ----------------------------------------------------------------
 
 func (e *engine) handleModuleRegister(ctx context.Context, req *plugin.WorkflowRequest) (*plugin.WorkflowResponse, error) {
 	var in moduleInput

@@ -139,10 +139,6 @@ func NewClient(cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// ---------------------------------------------------------------------------
-// Internal request helpers
-// ---------------------------------------------------------------------------
-
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
 	return c.do(ctx, http.MethodGet, path, query, nil, nil, out)
 }
@@ -159,7 +155,6 @@ func (c *Client) delete(ctx context.Context, path string, out any) error {
 	return c.do(ctx, http.MethodDelete, path, nil, nil, nil, out)
 }
 
-// isIdempotent reports whether a method may be retried automatically.
 func isIdempotent(method string) bool {
 	switch method {
 	case http.MethodGet, http.MethodHead:
@@ -169,8 +164,6 @@ func isIdempotent(method string) bool {
 	}
 }
 
-// backoff returns the delay before retry number step+1 (step starting at 0),
-// doubling InitialDelay up to MaxDelay.
 func (c *Client) backoff(step int) time.Duration {
 	d := c.retry.InitialDelay
 	for i := 0; i < step; i++ {
@@ -185,9 +178,6 @@ func (c *Client) backoff(step int) time.Duration {
 	return d
 }
 
-// do performs one logical request, retrying transport errors and 5xx
-// answers for idempotent methods, decoding the success envelope into out
-// and converting error envelopes into *APIError.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any, headers map[string]string, out any) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -244,15 +234,13 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		apiErr := newAPIError(status, data)
 		lastErr = apiErr
 		if status >= http.StatusInternalServerError {
-			continue // retryable server error
+			continue
 		}
 		return apiErr
 	}
 	return lastErr
 }
 
-// doOnce executes a single HTTP attempt and returns the status plus the
-// raw body.
 func (c *Client) doOnce(ctx context.Context, method, target string, payload []byte, headers map[string]string) (int, []byte, error) {
 	reqCtx := ctx
 	if c.timeout > 0 {
@@ -293,7 +281,6 @@ func (c *Client) doOnce(ctx context.Context, method, target string, payload []by
 	return resp.StatusCode, data, nil
 }
 
-// missingField reports a success response without its expected envelope key.
 func missingField(name string) error {
 	return fmt.Errorf("orion: response is missing %q", name)
 }

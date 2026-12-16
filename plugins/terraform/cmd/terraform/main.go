@@ -56,12 +56,10 @@ func newEngineWith(r runner.Runner, st *state.Store) *engine {
 	}
 }
 
-// newEngine wires the production dependencies: the state store selected by
-// ORION_TERRAFORM_STATE_DIR, the plan registry, the stack/workspace store,
-// the module registry, the in-memory credential store and the exec runner
-// that resolves the terraform/tofu binary lazily (registering the plugin
-// never requires the binary to be installed). Credential values are handed
-// to the child process environment only.
+// newEngine wires the production dependencies. The exec runner resolves the
+// terraform/tofu binary lazily, so registering the plugin never requires the
+// binary to be installed; credential values are handed to the child process
+// environment only.
 func newEngine() *engine {
 	st := state.NewFromEnv()
 	r := runner.NewExecRunner()

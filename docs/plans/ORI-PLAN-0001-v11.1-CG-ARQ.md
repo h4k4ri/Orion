@@ -1,3 +1,14 @@
+---
+id: ORI-PLAN-0001
+evento: PLAN
+numero: "0001"
+versao: v11.1
+ee: CG
+tc: ARQ
+titulo: "Orion Implementation Roadmap v11.1"
+atualizado_em: 2026-12-16
+---
+
 # Orion Implementation Roadmap v11.1
 
 ## Visão Geral

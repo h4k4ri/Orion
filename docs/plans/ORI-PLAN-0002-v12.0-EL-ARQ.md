@@ -1,13 +1,26 @@
+---
+id: ORI-PLAN-0002
+evento: PLAN
+numero: "0002"
+versao: v12.0
+ee: EL
+tc: ARQ
+titulo: "Orion — Implementation Roadmap v12"
+atualizado_em: 2026-12-16
+---
+
 # Orion — Implementation Roadmap v12
 
 Checklist das 6 fases do plano v12, marcado com **evidência verificável**
 (commit ou caminho de teste) para cada item.
 
-Convenções: `[x]` concluído · `[~]` parcial · `[ ]` não iniciado/bloqueado.
+Convenções: `[x]` concluído · `[~]` parcial · `[ ]` não iniciado/bloqueado · `[-]` cancelado/removido.
 
-Documentos relacionados: [`plugin-system-architecture.md`](plugin-system-architecture.md)
-(v12.0), [`nats-subjects.md`](nats-subjects.md), e o roadmap anterior
-[`IMPLEMENTATION_ROADMAP_v11.1.md`](IMPLEMENTATION_ROADMAP_v11.1.md).
+> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
+
+Documentos relacionados: [`plugin-system-architecture.md`](../specs/ORI-SPEC-0002-v12.0-CG-ARQ.md)
+(v12.0), [`nats-subjects.md`](../refs/ORI-REF-0001-v1.0-AP-API.md), e o roadmap anterior
+[`IMPLEMENTATION_ROADMAP_v11.1.md`](ORI-PLAN-0001-v11.1-CG-ARQ.md).
 
 ---
 
@@ -144,7 +157,13 @@ como "23 testes" conforme o commit `ffd4907` (17 funções `func Test` hoje).
   a API genérica (`POST /v1/workflows/.../executions`) estão prontos para
   consumir qualquer workflow registrado; o minicp é um perfil de
   distribuição externo e a execução genérica dele não foi migrada no escopo
-  v12.
+  v12. O **modelo de integração** foi definido em
+  [`minicp-integration-model.md`](../specs/ORI-SPEC-0001-v1.0-AP-ARQ.md): o minicp
+  consome a API v12 por um deployer `orion` próprio, via `sdk/client`;
+  o lado Orion já expõe `resource.operationId` no `POST /v1/resources` e
+  `GET /v1/operations?resourceId=...` (SDK: `Operations.ListByResource`);
+  falta implementar o deployer, o mapeamento de recursos/operações e o teste
+  ponta a ponta.
 
 ## Fase 5 — Plugins de referência e integração (6 itens)
 
@@ -171,8 +190,11 @@ como "23 testes" conforme o commit `ffd4907` (17 funções `func Test` hoje).
   `plugins/`, todos sobre o SDK v12 (billing, secrets e terraform são os
   entregues com testes dedicados); não há marketplace nem CLI de gestão de
   extensões (ver Próximos passos).
-- [ ] **29. Testes com `gcloud` e `terraform google`** — bloqueado: sem
-  credenciais no ambiente; nenhum teste cloud foi executado.
+- [-] **29. Testes com `gcloud` e `terraform google`** — **cancelado/removido**
+  pela direção Orion Cloud nativa: o Orion não terá provider GCP, não precisará
+  de compatibilidade com `gcloud` nem camada de compatibilidade com a API REST
+  do Google. Testes de nuvem passam a ser E2E em infraestrutura Orion própria
+  (ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md)).
 
 ## Fase 6 — Distribuição e documentação (2 itens)
 
@@ -184,9 +206,9 @@ como "23 testes" conforme o commit `ffd4907` (17 funções `func Test` hoje).
 - [x] **31. Documentação v12** — esta passada: `README.md` reposicionado
   (visão, arquitetura, quickstart, status com números reais),
   `CHANGELOG.md` com a entrada `12.0.0`,
-  `docs/plugin-system-architecture.md` atualizado para v12.0 (três registries,
+  `docs/specs/ORI-SPEC-0002-v12.0-CG-ARQ.md` atualizado para v12.0 (três registries,
   manifesto, Service Bus, eventos duráveis, dispatch, plugins de referência),
-  `docs/nats-subjects.md` com os subjects do kernel e este roadmap.
+  `docs/refs/ORI-REF-0001-v1.0-AP-API.md` com os subjects do kernel e este roadmap.
 
 ---
 
@@ -204,9 +226,10 @@ O que ficou de fora do plano v12:
   Secrets declara `secret.rotated` em `Publishes` com envelope wire local e o
   Billing consome com dedup, mas a ponte para o outbox/NATS do core ainda não
   existe (`ffd4907` deixa isso explícito no código).
-- **Testes cloud reais** (`gcloud`, `terraform google`) — sem credenciais no
-  ambiente (item 29).
+- **Testes end-to-end em infraestrutura própria Orion** — substituem os testes
+  `gcloud`/`terraform google` cancelados no item 29; ver
+  [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
 - **Relações expostas na API** (`/v1/relationships`), import e discover de
   recursos não gerenciados — ver a seção *Roadmap PoC — status em v12* de
-  [`plugin-system-architecture.md`](plugin-system-architecture.md).
+  [`plugin-system-architecture.md`](../specs/ORI-SPEC-0002-v12.0-CG-ARQ.md).
 - **Migração da execução genérica do minicp** (item 23 acima).

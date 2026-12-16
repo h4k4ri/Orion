@@ -1,14 +1,7 @@
 package httpadapter
 
-// integration_v12_test.go is the Phase 5d end-to-end suite: it wires the
-// real v12 HTTP handler, the in-memory microkernel (no ORION_DB_DSN), the
-// service bus, the plugin registry, the supervisor and REAL in-process
-// plugins served over the SDK gRPC protocol (plugin.NewServer), then drives
-// discovery, invocation, inter-plugin authorization, provisioning and tenant
-// isolation through the public API. No plugin client is faked here: every
-// plugin call crosses the loopback gRPC protocol and is recorded by the
-// plugin handlers themselves, which is the evidence that the round trip is
-// real.
+// This end-to-end suite runs real in-process plugins over the SDK gRPC
+// protocol: no plugin client is faked, every call crosses loopback gRPC.
 
 import (
 	"bytes"
@@ -40,10 +33,6 @@ const (
 	otherTenantToken = "other-tenant-token"
 	otherProjectID   = "proj-2"
 )
-
-// ---------------------------------------------------------------------------
-// Harness
-// ---------------------------------------------------------------------------
 
 type integrationEnv struct {
 	kernel *kernel.Kernel
@@ -147,10 +136,6 @@ func serveRequest(t *testing.T, h http.Handler, token, method, target string, bo
 	return rec
 }
 
-// ---------------------------------------------------------------------------
-// In-process plugin servers (real gRPC over loopback)
-// ---------------------------------------------------------------------------
-
 // startInProcessPlugin serves p with plugin.NewServer on a free loopback
 // port. The port is reserved first (listen :0, capture, close) and the
 // helper retries up to 3 times if the port is stolen between the close and
@@ -214,10 +199,6 @@ func tryStartPluginServer(p *plugin.Plugin) (string, context.CancelFunc, chan er
 	<-done
 	return "", nil, nil, errors.New("plugin server on " + addr + " not accepting connections within 2s")
 }
-
-// ---------------------------------------------------------------------------
-// Plugin fixtures
-// ---------------------------------------------------------------------------
 
 // pluginCall is one invocation the plugin handler observed. It is written
 // from the gRPC serve goroutine and read from the test goroutine under the
@@ -382,10 +363,6 @@ func waitForAvailableResource(t *testing.T, env *integrationEnv, resourceID stri
 	}
 	t.Fatalf("resource %s never became AVAILABLE within 5s", resourceID)
 }
-
-// ---------------------------------------------------------------------------
-// (a)-(e) registration, discovery, real invocation, supervisor, bus auth
-// ---------------------------------------------------------------------------
 
 func TestIntegrationRealPluginsEndToEnd(t *testing.T) {
 	env := newIntegrationEnv(t)
@@ -635,15 +612,10 @@ func TestIntegrationRealPluginsEndToEnd(t *testing.T) {
 	if got := billingLog.last(t).Caller; got != "" {
 		t.Fatalf("core caller must be empty, got %q", got)
 	}
-	// The plugins whose own services were never invoked stay untouched.
 	if callerLog.count() != 0 || intruderLog.count() != 0 {
 		t.Fatalf("unexpected calls: caller=%d intruder=%d", callerLog.count(), intruderLog.count())
 	}
 }
-
-// ---------------------------------------------------------------------------
-// (f)-(h) resource provisioning end to end through the real plugin
-// ---------------------------------------------------------------------------
 
 func TestIntegrationRealPluginResourceEndToEnd(t *testing.T) {
 	env := newIntegrationEnv(t)
@@ -702,7 +674,6 @@ func TestIntegrationRealPluginResourceEndToEnd(t *testing.T) {
 		t.Fatalf("create payload did not reach the plugin: %q", createCall.Payload)
 	}
 
-	// The plugin's output came back as the actual state of the resource.
 	rec = env.request(t, http.MethodGet, "/v1/resources/"+resourceID, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/resources/{id}: got %d (%s)", rec.Code, rec.Body.String())
@@ -722,8 +693,6 @@ func TestIntegrationRealPluginResourceEndToEnd(t *testing.T) {
 		t.Fatalf("actual state: got %v, want id acc-1", detail.Resource.ActualState)
 	}
 
-	// The create operation (found through the operation store by its
-	// idempotency key) reports SUCCEEDED through the public API.
 	operation, err := env.kernel.OperationService.GetByIdempotencyKey(context.Background(), key)
 	if err != nil {
 		t.Fatalf("get operation by idempotency key: %v", err)
@@ -781,6 +750,10 @@ func TestIntegrationRealPluginResourceEndToEnd(t *testing.T) {
 	rec = requestAs(t, env.other, otherTenantToken, http.MethodGet, "/v1/resources/"+resourceID, nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign-tenant GET /v1/resources/{id}: got %d (%s), want 404", rec.Code, rec.Body.String())
+	}
+	rec = requestAs(t, env.other, otherTenantToken, http.MethodGet, "/v1/operations?resourceId="+resourceID, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("foreign-tenant GET /v1/operations?resourceId: got %d (%s), want 404", rec.Code, rec.Body.String())
 	}
 	// The primary token still sees it.
 	rec = env.request(t, http.MethodGet, "/v1/resources/"+resourceID, nil)

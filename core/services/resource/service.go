@@ -16,13 +16,11 @@ import (
 )
 
 type ResourceService struct {
-	resourceRepo   ports.ResourceRepository
-	providerRepo   ports.ProviderRepository
-	runtime        *runtime.ResourceRuntime
-	operations     *operationservice.OperationService
-	// events enqueues durable events on the outbox; optional (nil-safe), so
-	// callers that do not configure it keep working unchanged.
-	events *events.Emitter
+	resourceRepo ports.ResourceRepository
+	providerRepo ports.ProviderRepository
+	runtime      *runtime.ResourceRuntime
+	operations   *operationservice.OperationService
+	events       *events.Emitter
 }
 
 func NewResourceService(
@@ -35,8 +33,8 @@ func NewResourceService(
 	svc := &ResourceService{
 		resourceRepo: resourceRepo,
 		providerRepo: providerRepo,
-		runtime:     rt,
-		operations:  operations,
+		runtime:      rt,
+		operations:   operations,
 	}
 	if len(emitters) > 0 {
 		svc.events = emitters[0]
@@ -45,10 +43,9 @@ func NewResourceService(
 }
 
 // emitStateChange enqueues eventType for res after the change was persisted.
-// correlationID carries the request Idempotency-Key when there is one.
-// Errors are logged instead of returned: the state change is already durable
-// and failing the request afterwards would report a false negative to the
-// caller. A nil emitter makes this a no-op.
+// correlationID carries the request Idempotency-Key when there is one. Errors
+// are logged instead of returned: the state change is already durable and
+// failing the request afterwards would report a false negative to the caller.
 func (s *ResourceService) emitStateChange(ctx context.Context, eventType string, res *domain.Resource, correlationID string) {
 	if s.events == nil || res == nil {
 		return
@@ -81,28 +78,32 @@ type CreateResourceRequest struct {
 }
 
 type ResourceResponse struct {
-	ID           string          `json:"id"`
-	TenantID     string          `json:"tenantId"`
-	ProjectID    string          `json:"projectId"`
-	Kind         string          `json:"kind"`
-	Version      string          `json:"version"`
-	ProviderID   string          `json:"providerId"`
-	State        string          `json:"state"`
-	DesiredSpec  json.RawMessage `json:"desiredSpec,omitempty"`
-	ActualState  json.RawMessage `json:"actualState,omitempty"`
-	Generation   int64           `json:"generation"`
-	CreatedAt    time.Time       `json:"createdAt"`
-	UpdatedAt    time.Time       `json:"updatedAt"`
+	ID          string          `json:"id"`
+	TenantID    string          `json:"tenantId"`
+	ProjectID   string          `json:"projectId"`
+	Kind        string          `json:"kind"`
+	Version     string          `json:"version"`
+	ProviderID  string          `json:"providerId"`
+	State       string          `json:"state"`
+	DesiredSpec json.RawMessage `json:"desiredSpec,omitempty"`
+	ActualState json.RawMessage `json:"actualState,omitempty"`
+	// OperationID is the operation that acted on the resource in this
+	// response. It is populated on the create response so a consumer can
+	// track the provisioning operation without a second lookup; read/list
+	// responses leave it empty (use GET /v1/operations?resourceId=...).
+	OperationID string    `json:"operationId,omitempty"`
+	Generation  int64     `json:"generation"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 func (s *ResourceService) CreateResource(ctx context.Context, req *CreateResourceRequest) (*ResourceResponse, error) {
-	// Request-level idempotency: the same Idempotency-Key resolves to the
-	// resource recorded by the first request instead of provisioning a
-	// second one.
 	if req.IdempotencyKey != "" && s.operations != nil {
 		if existing, err := s.operations.GetByIdempotencyKey(ctx, req.IdempotencyKey); err == nil && existing != nil {
 			if recorded, getErr := s.resourceRepo.Get(ctx, existing.Resource); getErr == nil {
-				return toResourceResponse(recorded), nil
+				resp := toResourceResponse(recorded)
+				resp.OperationID = existing.OperationID
+				return resp, nil
 			}
 		}
 	}
@@ -113,17 +114,17 @@ func (s *ResourceService) CreateResource(ctx context.Context, req *CreateResourc
 	}
 
 	resource := &domain.Resource{
-		ID:           fmt.Sprintf("orion-%s", uuid.New().String()[:8]),
-		TenantID:     req.TenantID,
-		ProjectID:    req.ProjectID,
-		Kind:         req.Kind,
-		Version:      req.Version,
-		ProviderID:   req.ProviderID,
-		State:        domain.ResourceStatePending,
-		DesiredSpec:  req.DesiredSpec,
-		Generation:   1,
-		CreatedAt:    time.Now(),
-		UpdatedAt:    time.Now(),
+		ID:          fmt.Sprintf("orion-%s", uuid.New().String()[:8]),
+		TenantID:    req.TenantID,
+		ProjectID:   req.ProjectID,
+		Kind:        req.Kind,
+		Version:     req.Version,
+		ProviderID:  req.ProviderID,
+		State:       domain.ResourceStatePending,
+		DesiredSpec: req.DesiredSpec,
+		Generation:  1,
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
 	}
 
 	if err := s.resourceRepo.Create(ctx, resource); err != nil {
@@ -139,12 +140,13 @@ func (s *ResourceService) CreateResource(ctx context.Context, req *CreateResourc
 	// Idempotency-Key resolves to this resource even before the asynchronous
 	// invocation finishes. ResourceRuntime reuses the same key and will not
 	// create a second operation record.
+	var operationID string
 	if s.operations != nil {
 		key := req.IdempotencyKey
 		if key == "" {
 			key = fmt.Sprintf("%s:create", resource.ID)
 		}
-		if _, err := s.operations.CreateOperation(ctx, &operationservice.CreateOperationRequest{
+		op, err := s.operations.CreateOperation(ctx, &operationservice.CreateOperationRequest{
 			IdempotencyKey: key,
 			TenantID:       resource.TenantID,
 			ProjectID:      resource.ProjectID,
@@ -152,16 +154,20 @@ func (s *ResourceService) CreateResource(ctx context.Context, req *CreateResourc
 			ProviderID:     resource.ProviderID,
 			OperationName:  "create",
 			MaxAttempts:    1,
-		}); err != nil {
+		})
+		if err != nil {
 			return nil, fmt.Errorf("failed to record create operation: %w", err)
 		}
+		operationID = op.OperationID
 	}
 
 	if err := s.runtime.StartResource(ctx, resource.ID, "create", req.DesiredSpec, req.IdempotencyKey); err != nil {
 		return nil, fmt.Errorf("failed to start resource operation: %w", err)
 	}
 
-	return toResourceResponse(resource), nil
+	response := toResourceResponse(resource)
+	response.OperationID = operationID
+	return response, nil
 }
 
 func (s *ResourceService) GetResource(ctx context.Context, id string) (*ResourceResponse, error) {

@@ -118,7 +118,6 @@ func (c *Client) HealthCheck(ctx context.Context, req *v1.HealthCheckRequest) (*
 	return response, err
 }
 
-// These methods preserve the original core ResourceService client surface.
 func (c *Client) CreateResource(ctx context.Context, req *v1.CreateResourceRequest) (*v1.CreateResourceResponse, error) {
 	var response *v1.CreateResourceResponse
 	err := c.call(ctx, func(callCtx context.Context) error {

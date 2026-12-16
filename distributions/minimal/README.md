@@ -29,7 +29,7 @@ docker compose -f docker-compose.dev.yml -f distributions/minimal/compose.yaml u
 - Agentes Rust distribuídos: o único que existe com Dockerfile é o
   `orion-node-agent`, que já vem da base; `orion-network-host-agent` e
   `orion-volume-host-agent` pertencem a hosts de borda
-  (`docs/two-vm-install.md`).
+  (`docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md`).
 
 O `plugin-billing` roda exatamente como
 `go run ./plugins/billing/cmd/billing` na raiz do repo, só que empacotado

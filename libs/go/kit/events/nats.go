@@ -16,7 +16,6 @@ type NATSPublisher struct {
 	publisher *natsx.Publisher
 }
 
-// NewNATSPublisher connects to NATS and returns a ready publisher.
 func NewNATSPublisher(url string) (*NATSPublisher, error) {
 	client, err := natsx.New(url, natsx.WithRetry(-1, 2*time.Second))
 	if err != nil {
@@ -31,7 +30,6 @@ func NewNATSPublisher(url string) (*NATSPublisher, error) {
 	return &NATSPublisher{client: client, publisher: natsx.NewPublisher(client)}, nil
 }
 
-// PublishTask serialises the event and publishes it to the versioned event stream.
 func (p *NATSPublisher) PublishTask(ctx context.Context, event TaskEvent) error {
 	data, err := json.Marshal(event)
 	if err != nil {
@@ -49,7 +47,6 @@ func (p *NATSPublisher) PublishResource(ctx context.Context, event ResourceEvent
 	return p.publisher.Publish(ctx, subject, data, natsx.WithMsgID(event.ResourceID+":"+event.EventType))
 }
 
-// Close drains and closes the underlying NATS connection.
 func (p *NATSPublisher) Close() {
 	p.client.Close()
 }

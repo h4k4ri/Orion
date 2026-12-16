@@ -14,9 +14,6 @@ import (
 const ManifestAPIVersion = "orion.io/v1"
 
 // packageManifest is the on-disk description of an installable package.
-// The manifest must describe exactly what is present in the directory: every
-// declared contract needs its own definition file and every definition file
-// must be declared.
 type packageManifest struct {
 	APIVersion string          `yaml:"apiVersion"`
 	PackageID  string          `yaml:"packageId"`
@@ -25,21 +22,16 @@ type packageManifest struct {
 	Contracts  []manifestEntry `yaml:"contracts"`
 }
 
-// manifestEntry declares one contract shipped by the package.
 type manifestEntry struct {
 	Kind    string `yaml:"kind"`
 	Version string `yaml:"version"`
 	Type    string `yaml:"type"`
 }
 
-// LoadPackageDir loads an installable contract package from a directory.
-//
-// The directory must contain package.yaml (apiVersion "orion.io/v1",
-// packageId, version, vendor and the contract list) plus one *.yaml
-// definition file per declared contract, matching by kind and version. A
-// definition file without a manifest entry, or a manifest entry without a
-// definition file, is an error so the manifest describes exactly what the
-// directory contains. The returned package is not installed yet; call
+// LoadPackageDir loads an installable contract package from a directory. The
+// manifest must describe exactly what is present in the directory: every
+// declared contract needs its own definition file, and every definition file
+// must be declared. The returned package is not installed yet; call
 // Registry.Install to validate and publish it.
 func LoadPackageDir(dir string) (Package, error) {
 	manifestPath := filepath.Join(dir, "package.yaml")
@@ -126,7 +118,6 @@ func LoadPackageDir(dir string) (Package, error) {
 		})
 	}
 
-	// Every declared contract must exist on disk.
 	for ref := range entries {
 		if !matched[ref] {
 			return Package{}, fmt.Errorf("registry: package manifest %s: contract %s has no definition file in %s", manifestPath, ref, dir)

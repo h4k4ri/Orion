@@ -49,7 +49,7 @@ O teste instala os `.deb` gerados, executa `orion-bootstrap`, sobe PostgreSQL e 
 
 Instalacao manual em duas VMs:
 
-- [docs/two-vm-install.md](/home/horizon/orion/docs/two-vm-install.md)
+- [docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md](/home/horizon/orion/docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md)
 
 Próximos passos naturais:
 

@@ -45,6 +45,6 @@ SSH_PUBLIC_KEY_FILE=$HOME/.ssh/id_ed25519.pub
 Limitacoes:
 
 - o edge host fica pronto para rodar `libvirt/qemu`, mas guests aninhados com `KVM` real ainda dependem de nested virtualization habilitada no host fisico;
-- o script sobe o laboratorio base; a instalacao dos pacotes `.deb` do Orion continua separada e deve seguir [docs/two-vm-install.md](/home/horizon/orion/docs/two-vm-install.md).
+- o script sobe o laboratorio base; a instalacao dos pacotes `.deb` do Orion continua separada e deve seguir [docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md](/home/horizon/orion/docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md).
 
 Para validar especificamente a semantica atual de rede em dois hosts de edge, use tambem [THREE_VM_NETWORK_LAB.md](/home/horizon/orion/deploy/libvirt/THREE_VM_NETWORK_LAB.md) e [three-vm-network-lab.sh](/home/horizon/orion/deploy/libvirt/three-vm-network-lab.sh).

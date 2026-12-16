@@ -15,7 +15,7 @@ type Emitter struct {
 	outbox Outbox
 }
 
-// NewEmitter wraps outbox for synchronous enqueueing on state-change paths.
+// NewEmitter wraps outbox so state-change paths can enqueue synchronously.
 func NewEmitter(outbox Outbox) *Emitter {
 	return &Emitter{outbox: outbox}
 }

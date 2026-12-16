@@ -11,7 +11,6 @@ import (
 func main() {
 	fmt.Println("=== Testing ZFS Plugin Connection ===")
 
-	// Test TCP connection
 	conn, err := net.DialTimeout("tcp", "localhost:50051", 5*time.Second)
 	if err != nil {
 		fmt.Printf("FAILED: Cannot connect to ZFS plugin: %v\n", err)

@@ -1,3 +1,14 @@
+---
+id: ORI-REF-0004
+evento: REF
+numero: "0004"
+versao: v1.0
+ee: AP
+tc: OPS
+titulo: "Plugins com backends reais"
+atualizado_em: 2026-12-16
+---
+
 # Plugins com backends reais
 
 Os plugins abaixo executam operações no backend externo; o estado autoritativo

@@ -9,7 +9,8 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.38.2",
-    "astro": "6.1.2"
+    "@astrojs/starlight": "0.43.3",
+    "@scalar/astro": "0.4.50",
+    "astro": "7.5.2"
   }
 }

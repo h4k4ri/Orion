@@ -21,8 +21,7 @@ type ResourceRuntime struct {
 	operations      *operationservice.OperationService
 	executor        ResourceOperator
 	pollingInterval time.Duration
-	// events enqueues durable events on the outbox; optional (nil-safe).
-	events *events.Emitter
+	events          *events.Emitter
 }
 
 type RunningResource struct {
@@ -47,8 +46,7 @@ type InvokeResult struct {
 	ErrorMsg  string
 }
 
-// NewResourceRuntime builds the runtime. The optional variadic emitters keep
-// every existing call site compiling; at most the first one is used.
+// NewResourceRuntime builds the runtime. At most the first emitter is used.
 func NewResourceRuntime(resourceRepo ports.ResourceRepository, executor ResourceOperator, operations *operationservice.OperationService, emitters ...*events.Emitter) *ResourceRuntime {
 	rt := &ResourceRuntime{
 		running:         make(map[string]*RunningResource),
@@ -65,8 +63,7 @@ func NewResourceRuntime(resourceRepo ports.ResourceRepository, executor Resource
 
 // StartResource schedules an asynchronous resource operation. The optional
 // idempotencyKey is recorded on the operation so a retried request with the
-// same Idempotency-Key resolves to the same operation instead of creating a
-// second one.
+// same key resolves to the same operation instead of creating a second one.
 func (r *ResourceRuntime) StartResource(ctx context.Context, resourceID, operation string, input json.RawMessage, idempotencyKey string) error {
 	r.mu.Lock()
 	if _, exists := r.running[resourceID]; exists {
@@ -190,8 +187,6 @@ func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, 
 		log.Printf("Failed to update resource: %v", err)
 	}
 
-	// The lifecycle change is durable now: emit resource.created after a
-	// successful create and resource.deleted after a successful delete.
 	switch operation {
 	case "create":
 		r.emitResourceEvent(ctx, events.KindResourceCreated, res, idempotencyKey)
@@ -210,7 +205,7 @@ func (r *ResourceRuntime) runResourceOperation(ctx context.Context, resourceID, 
 
 // emitOperationCompleted enqueues operation.completed for a finished run with
 // data {operationId, state[, error]}. res may be nil when the resource was
-// never loaded. A nil emitter is a no-op.
+// never loaded.
 func (r *ResourceRuntime) emitOperationCompleted(ctx context.Context, res *domain.Resource, operation, operationID, state, errMsg, correlationID string) {
 	if r.events == nil {
 		return
@@ -226,8 +221,6 @@ func (r *ResourceRuntime) emitOperationCompleted(ctx context.Context, res *domai
 	r.enqueue(ctx, events.KindOperationCompleted, res, correlationID, data)
 }
 
-// emitResourceEvent enqueues a resource lifecycle event carrying the persisted
-// state. A nil emitter is a no-op.
 func (r *ResourceRuntime) emitResourceEvent(ctx context.Context, eventType string, res *domain.Resource, correlationID string) {
 	if r.events == nil || res == nil {
 		return

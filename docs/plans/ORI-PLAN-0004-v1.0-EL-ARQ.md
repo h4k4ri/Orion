@@ -1,4 +1,17 @@
+---
+id: ORI-PLAN-0004
+evento: PLAN
+numero: "0004"
+versao: v1.0
+ee: EL
+tc: ARQ
+titulo: "Plano de Execucao Inicial"
+atualizado_em: 2026-12-16
+---
+
 # Plano de Execucao Inicial
+
+> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
 
 ## Objetivo
 

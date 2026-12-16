@@ -28,7 +28,7 @@ The core is a small Go microkernel: it stores state, dispatches operations, and 
 - no legacy Nova service topology;
 - no hundreds of network and volume drivers — only what the target scenario needs.
 
-The full mapping between OpenStack services and the Orion model is in [`docs/openstack-service-model.md`](docs/openstack-service-model.md).
+The full mapping between OpenStack services and the Orion model is in [`docs/refs/ORI-REF-0002-v1.0-AP-ARQ.md`](docs/refs/ORI-REF-0002-v1.0-AP-ARQ.md).
 
 ## Architecture in summary
 
@@ -131,20 +131,22 @@ Total: 154 top-level tests, no failures (run on 2026-12-10).
 - Plugins: **billing** (`d6f4d18`), **secrets** (`ffd4907`), **terraform** (`6fdd9ed`, 6 `automation.*` workflow contracts), plus an end-to-end integration test with real in-process gRPC plugins covering invocation, health, authorization, idempotency, and tenant isolation (`a980dc2`).
 - Distribution: the four profiles above (`85c1ab7`).
 
-**Not yet (see the roadmap):** extension-management CLI (`search`/`upgrade`), asynchronous workflow execution runtime, real plugin-side event emission through an event bridge, and cloud-backed tests (GCP/`terraform google`) — no credentials in this environment.
+**Not yet (see the roadmap):** extension-management CLI (`search`/`upgrade`), asynchronous workflow execution runtime, real plugin-side event emission through an event bridge, and end-to-end coverage on owned Orion infrastructure (see [`docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md`](docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md)).
 
-The per-phase checklist with commit-level evidence is in [`docs/IMPLEMENTATION_ROADMAP_v12.md`](docs/IMPLEMENTATION_ROADMAP_v12.md).
+The per-phase checklist with commit-level evidence is in [`docs/plans/ORI-PLAN-0002-v12.0-EL-ARQ.md`](docs/plans/ORI-PLAN-0002-v12.0-EL-ARQ.md).
 
 ## Documentation
 
-- [`docs/plugin-system-architecture.md`](docs/plugin-system-architecture.md) — plugin system, registries, v12 manifest, Service Bus, durable events (v12.0).
-- [`docs/nats-subjects.md`](docs/nats-subjects.md) — NATS subject catalog, including kernel event subjects.
-- [`docs/IMPLEMENTATION_ROADMAP_v12.md`](docs/IMPLEMENTATION_ROADMAP_v12.md) — v12 checklist with evidence.
-- [`docs/execution-plan.md`](docs/execution-plan.md) — phases `MVP -> v0.1 -> v0.2 -> v1` and minimum contracts.
-- [`docs/IMPLEMENTATION_ROADMAP_v11.1.md`](docs/IMPLEMENTATION_ROADMAP_v11.1.md) — previous per-release roadmap.
-- [`docs/plugins-real-backends.md`](docs/plugins-real-backends.md) — plugin model and real-backend criteria.
-- [`docs/two-vm-install.md`](docs/two-vm-install.md) — installing on two VMs (`control plane` + `edge host`).
-- [`docs/architecture-roadmap.md`](docs/architecture-roadmap.md) — consolidation plan for the OpenStack-style services.
+- [`docs/README.md`](docs/README.md) — índice da documentação e padrão de nomenclatura (`ORI-<EVENTO>-<NUMERO>-v<VERSAO>-<EE>-<TC>.md`).
+- [`docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md`](docs/plans/ORI-PLAN-0005-v0.1-EL-PROD.md) — roadmap geral da Orion Cloud (arquitetura-alvo, releases `0.0.1+` e gate E2E).
+- [`docs/specs/ORI-SPEC-0002-v12.0-CG-ARQ.md`](docs/specs/ORI-SPEC-0002-v12.0-CG-ARQ.md) — plugin system, registries, v12 manifest, Service Bus, durable events (v12.0).
+- [`docs/refs/ORI-REF-0001-v1.0-AP-API.md`](docs/refs/ORI-REF-0001-v1.0-AP-API.md) — NATS subject catalog, including kernel event subjects.
+- [`docs/plans/ORI-PLAN-0002-v12.0-EL-ARQ.md`](docs/plans/ORI-PLAN-0002-v12.0-EL-ARQ.md) — v12 checklist with evidence.
+- [`docs/plans/ORI-PLAN-0004-v1.0-EL-ARQ.md`](docs/plans/ORI-PLAN-0004-v1.0-EL-ARQ.md) — phases `MVP -> v0.1 -> v0.2 -> v1` and minimum contracts.
+- [`docs/plans/ORI-PLAN-0001-v11.1-CG-ARQ.md`](docs/plans/ORI-PLAN-0001-v11.1-CG-ARQ.md) — previous per-release roadmap.
+- [`docs/refs/ORI-REF-0004-v1.0-AP-OPS.md`](docs/refs/ORI-REF-0004-v1.0-AP-OPS.md) — plugin model and real-backend criteria.
+- [`docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md`](docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md) — installing on two VMs (`control plane` + `edge host`).
+- [`docs/plans/ORI-PLAN-0003-v1.0-EL-ARQ.md`](docs/plans/ORI-PLAN-0003-v1.0-EL-ARQ.md) — consolidation plan for the OpenStack-style services.
 
 ## License
 

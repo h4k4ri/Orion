@@ -18,7 +18,6 @@ import (
 	"github.com/horizon/orion/sdk/go/plugin"
 )
 
-// Event types consumed by the billing plugin.
 const (
 	TypeUsageRecorded   = "orion.io/usage.recorded"
 	TypeResourceCreated = "orion.io/resource.created"

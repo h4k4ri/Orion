@@ -20,7 +20,6 @@ func newMemoryPlacementStore() ports.PlacementStore {
 		hosts:     map[string]domain.Host{},
 		providers: map[string]domain.ResourceProvider{},
 	}
-	// Seed default host.
 	m.hosts["host_local"] = domain.Host{
 		HostID:              "host_local",
 		CellID:              "cell_local",

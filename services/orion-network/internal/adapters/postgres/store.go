@@ -85,8 +85,6 @@ func (s *Store) ListFinalizers(ctx context.Context, resourceType, resourceID str
 	return result, rows.Err()
 }
 
-// ── networks ──────────────────────────────────────────────────────────────────
-
 func (s *Store) SaveNetwork(ctx context.Context, n networkkit.Network) error {
 	const q = `
 		INSERT INTO orion_network.networks (id, project_id, name, status, created_at, updated_at)
@@ -136,8 +134,6 @@ func (s *Store) DeleteNetwork(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM orion_network.networks WHERE id = $1`, id)
 	return err
 }
-
-// ── subnets ───────────────────────────────────────────────────────────────────
 
 func (s *Store) SaveSubnet(ctx context.Context, sub networkkit.Subnet) error {
 	const q = `
@@ -212,8 +208,6 @@ func (s *Store) FirstSubnetByNetwork(ctx context.Context, networkID string) (net
 	sub.CreatedAt, sub.UpdatedAt = ca, ua
 	return sub, true
 }
-
-// ── ports ─────────────────────────────────────────────────────────────────────
 
 func (s *Store) SavePort(ctx context.Context, p networkkit.Port) error {
 	fixedIPs, err := json.Marshal(p.FixedIPs)
@@ -310,8 +304,6 @@ func (s *Store) UsedIPsBySubnet(ctx context.Context, subnetID string) (map[strin
 	}
 	return used, rows.Err()
 }
-
-// ── helpers ───────────────────────────────────────────────────────────────────
 
 type scanner interface {
 	Scan(dest ...any) error

@@ -31,7 +31,6 @@ type EventFilter struct {
 	Limit     int
 }
 
-// matches reports whether ev satisfies the filter.
 func (f EventFilter) matches(ev *Event) bool {
 	if len(f.Types) > 0 {
 		found := false

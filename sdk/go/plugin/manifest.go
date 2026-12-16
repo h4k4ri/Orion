@@ -61,7 +61,6 @@ func (mb *ManifestBuilder) AddRelationship(kind, version, role string, ops []str
 	return mb
 }
 
-// AddService records an RPC-style service contract implemented by the plugin.
 func (mb *ManifestBuilder) AddService(kind, version string, methods []string) *ManifestBuilder {
 	service := map[string]interface{}{
 		"kind":    kind,
@@ -74,8 +73,6 @@ func (mb *ManifestBuilder) AddService(kind, version string, methods []string) *M
 	return mb
 }
 
-// AddSubscription records an event contract consumed by the plugin. Event
-// registrations are also declared as subscriptions in the manifest.
 func (mb *ManifestBuilder) AddSubscription(event, version string) *ManifestBuilder {
 	subscription := map[string]interface{}{
 		"event":   event,
@@ -87,7 +84,6 @@ func (mb *ManifestBuilder) AddSubscription(event, version string) *ManifestBuild
 	return mb
 }
 
-// AddWorkflow records a compound workflow contract implemented by the plugin.
 func (mb *ManifestBuilder) AddWorkflow(kind, version string, ops []string) *ManifestBuilder {
 	workflow := map[string]interface{}{
 		"kind":       kind,
@@ -112,14 +108,12 @@ func (mb *ManifestBuilder) AddRequire(kind, version string) *ManifestBuilder {
 	return mb
 }
 
-// AddPermission records a permission requested by the plugin.
 func (mb *ManifestBuilder) AddPermission(permission string) *ManifestBuilder {
 	impl := mb.manifest["permissions"].([]interface{})
 	mb.manifest["permissions"] = append(impl, permission)
 	return mb
 }
 
-// AddPublish records an event contract emitted by the plugin.
 func (mb *ManifestBuilder) AddPublish(event, version string) *ManifestBuilder {
 	publication := map[string]interface{}{
 		"event":   event,
@@ -131,31 +125,26 @@ func (mb *ManifestBuilder) AddPublish(event, version string) *ManifestBuilder {
 	return mb
 }
 
-// SetConfiguration declares the schema used to validate plugin configuration.
 func (mb *ManifestBuilder) SetConfiguration(schema map[string]interface{}) *ManifestBuilder {
 	mb.manifest["configuration"] = schema
 	return mb
 }
 
-// SetPersistence declares the storage needs of the plugin.
 func (mb *ManifestBuilder) SetPersistence(fields map[string]interface{}) *ManifestBuilder {
 	mb.manifest["persistence"] = fields
 	return mb
 }
 
-// SetCompatibility declares the runtime versions the plugin supports.
 func (mb *ManifestBuilder) SetCompatibility(runtimes []string) *ManifestBuilder {
 	mb.manifest["compatibility"] = runtimes
 	return mb
 }
 
-// SetExecution declares execution restrictions and requirements.
 func (mb *ManifestBuilder) SetExecution(rules map[string]interface{}) *ManifestBuilder {
 	mb.manifest["execution"] = rules
 	return mb
 }
 
-// AddEndpoint declares an interface exposed by the plugin.
 func (mb *ManifestBuilder) AddEndpoint(fields map[string]interface{}) *ManifestBuilder {
 	endpoints, _ := mb.manifest["endpoints"].([]interface{})
 	mb.manifest["endpoints"] = append(endpoints, fields)
@@ -276,7 +265,6 @@ func (mb *ManifestBuilder) WriteManifest(path string) error {
 	return nil
 }
 
-// WriteManifest publishes the current plugin registration as a manifest.
 func (p *Plugin) WriteManifest(path string) error {
 	return (&ManifestBuilder{manifest: p.Manifest()}).WriteManifest(path)
 }

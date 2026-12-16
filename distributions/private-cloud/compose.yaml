@@ -96,7 +96,7 @@ services:
       ORION_NETWORK_URL: "http://orion-network:8086"
       ORION_VOLUME_URL: "http://orion-volume:8087"
       # Agentes vêm da base (node-agent) — o network/volume host agent roda em
-      # host de borda, ver docs/two-vm-install.md.
+      # host de borda, ver docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md.
       ORION_NODE_AGENT_URL: "http://orion-node-agent:8084"
       ORION_NODE_AGENT_GRPC_ADDR: "orion-node-agent:50051"
     depends_on:
@@ -163,7 +163,7 @@ services:
       ORION_VOLUME_LISTEN_ADDR: ":8087"
       ORION_PLACEMENT_URL: "http://orion-placement:8082"
       # ORION_VOLUME_HOST_AGENT_URL não é definido: o volume host agent não
-      # tem Dockerfile no repo e roda em host de borda (docs/two-vm-install.md).
+      # tem Dockerfile no repo e roda em host de borda (docs/guides/ORI-GUIDE-0001-v1.0-AP-OPS.md).
     depends_on:
       postgres:
         condition: service_healthy
@@ -208,7 +208,7 @@ services:
   #   - kvm: exige `go build -tags libvirt` + headers/libvirt no host
   #     (plugins/kvm/cmd/main.go é stub sem a tag) e socket LIBVIRT_URI;
   #   - network: exige ovn-nbctl/ovs-vsctl (OVN/OVS) na imagem e no host;
-  #   - ceph/nfs/s3/...: exigem backend externo (docs/plugins-real-backends.md).
+  #   - ceph/nfs/s3/...: exigem backend externo (docs/refs/ORI-REF-0004-v1.0-AP-OPS.md).
 
 volumes:
   orion-image-store:

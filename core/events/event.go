@@ -53,20 +53,15 @@ type Event struct {
 
 // SubjectFor derives the NATS subject for an event type using the catalog
 // form orion.<kind>.<domain>.<resource>.<action>.v1: the "orion.io/" prefix is
-// dropped and the remainder is wrapped as "orion.event.<rest>.v1".
-//
-//	orion.io/resource.created    -> orion.event.resource.created.v1
-//	orion.io/operation.completed -> orion.event.operation.completed.v1
-//
-// See docs/nats-subjects.md (owned by the messaging catalog; not edited here).
+// dropped and the remainder is wrapped as "orion.event.<rest>.v1". See
+// docs/refs/ORI-REF-0001-v1.0-AP-API.md.
 func SubjectFor(eventType string) string {
 	rest := strings.TrimPrefix(eventType, KindPrefix)
 	return "orion.event." + rest + ".v1"
 }
 
 // NewEvent builds an envelope with a fresh id, the default source/version and
-// a UTC timestamp. It validates the required fields (id, type, version,
-// occurredAt), so an empty event type returns an error.
+// a UTC timestamp; it fails when the event type is empty.
 func NewEvent(eventType string) (*Event, error) {
 	ev := &Event{
 		ID:         uuid.New().String(),
@@ -82,7 +77,6 @@ func NewEvent(eventType string) (*Event, error) {
 }
 
 // NewWithData builds a validated envelope carrying marshalled payload data.
-// It is the convenience constructor used by the live state-change paths.
 func NewWithData(eventType, source, tenantID, projectID, resourceID, correlationID string, data any) (*Event, error) {
 	ev, err := NewEvent(eventType)
 	if err != nil {

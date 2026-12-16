@@ -7,13 +7,9 @@ import (
 	"time"
 )
 
-// TestEndToEndEmitterToConsumer walks the whole pipeline in memory:
-//
-//	Emitter -> Outbox -> Dispatcher.RunOnce -> Store -> Consumer
-//
-// and asserts the at-least-once semantics end to end: one publication on the
-// derived subject, one durable record despite retries, and one handler call
-// despite redelivery.
+// TestEndToEndEmitterToConsumer asserts at-least-once semantics across the
+// whole pipeline: one publication on the derived subject, one durable record
+// despite retries, and one handler call despite redelivery.
 func TestEndToEndEmitterToConsumer(t *testing.T) {
 	ctx := context.Background()
 
@@ -29,7 +25,7 @@ func TestEndToEndEmitterToConsumer(t *testing.T) {
 		return nil
 	})
 
-	// 1. Synchronous state-change path enqueues the envelope.
+	// Synchronous state-change path enqueues the envelope.
 	ev, err := NewWithData(KindResourceCreated, SourceCore, "tenant-1", "project-1", "orion-1", "idem-key-1",
 		map[string]any{"kind": "orion.io/storage.volume", "providerId": "prov-1", "state": "PENDING"})
 	if err != nil {
@@ -39,7 +35,7 @@ func TestEndToEndEmitterToConsumer(t *testing.T) {
 		t.Fatalf("enqueue: %v", err)
 	}
 
-	// 2. A single dispatch tick appends to the store, publishes and marks.
+	// A single dispatch tick appends to the store, publishes and marks.
 	if err := dispatcher.RunOnce(ctx); err != nil {
 		t.Fatalf("RunOnce: %v", err)
 	}
@@ -50,7 +46,7 @@ func TestEndToEndEmitterToConsumer(t *testing.T) {
 		t.Fatalf("unexpected subject %q", publisher.subjects[0])
 	}
 
-	// 3. The event is durable (replay source for the consumer).
+	// The event is durable (replay source for the consumer).
 	stored, err := store.Get(ctx, ev.ID)
 	if err != nil {
 		t.Fatalf("event must be in the store: %v", err)
@@ -66,7 +62,7 @@ func TestEndToEndEmitterToConsumer(t *testing.T) {
 		t.Fatalf("published payload id = %q, want %q", roundTrip.ID, ev.ID)
 	}
 
-	// 4. Consumer sees it once, even with a duplicated delivery.
+	// Consumer sees it once, even with a duplicated delivery.
 	if err := consumer.Deliver(ctx, stored); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
@@ -77,7 +73,7 @@ func TestEndToEndEmitterToConsumer(t *testing.T) {
 		t.Fatalf("expected 1 handler call, got %d", len(delivered))
 	}
 
-	// 5. Re-running the dispatcher neither republishes nor duplicates the store.
+	// Re-running the dispatcher neither republishes nor duplicates the store.
 	if err := dispatcher.RunOnce(ctx); err != nil {
 		t.Fatalf("second RunOnce: %v", err)
 	}

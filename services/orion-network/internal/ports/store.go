@@ -60,19 +60,16 @@ type RouterStore interface {
 
 // NetworkStore persists network resources.
 type NetworkStore interface {
-	// Networks
 	SaveNetwork(ctx context.Context, n networkkit.Network) error
 	GetNetwork(ctx context.Context, id string) (networkkit.Network, error)
 	ListNetworks(ctx context.Context) ([]networkkit.Network, error)
 	DeleteNetwork(ctx context.Context, id string) error
 
-	// Subnets
 	SaveSubnet(ctx context.Context, s networkkit.Subnet) error
 	GetSubnet(ctx context.Context, id string) (networkkit.Subnet, error)
 	ListSubnets(ctx context.Context) ([]networkkit.Subnet, error)
 	FirstSubnetByNetwork(ctx context.Context, networkID string) (networkkit.Subnet, bool)
 
-	// Ports
 	SavePort(ctx context.Context, p networkkit.Port) error
 	GetPort(ctx context.Context, id string) (networkkit.Port, error)
 	ListPorts(ctx context.Context) ([]networkkit.Port, error)

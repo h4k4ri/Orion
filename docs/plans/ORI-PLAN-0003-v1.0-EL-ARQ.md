@@ -1,4 +1,17 @@
+---
+id: ORI-PLAN-0003
+evento: PLAN
+numero: "0003"
+versao: v1.0
+ee: EL
+tc: ARQ
+titulo: "Orion — Plano de Consolidação Arquitetural"
+atualizado_em: 2026-12-16
+---
+
 # Orion — Plano de Consolidação Arquitetural
+
+> Direção de produto e releases: ver [`ORI-PLAN-0005`](ORI-PLAN-0005-v0.1-EL-PROD.md).
 
 Documento vivo. Cada fase entrega algo executável e mantém a regra central:
 
@@ -537,7 +550,7 @@ Objetivo: não amarrar a Ceph nem a OVN. **A abstração principal de driver viv
 - [~] Testes:
   - Unit por domínio (regras de negócio)
   - Integration com testcontainers (postgres + nats)
-  - E2E com 2 VMs em `docs/two-vm-install.md` (já existe)
+  - E2E com 2 VMs em `docs/ORI-GUIDE-0001-v1.0-AP-OPS.md` (já existe)
 
 **Critério de aceite:** `make test` roda suite completa em CI em < 10 min.
 
@@ -622,9 +635,9 @@ ownership + drivers + observability + hardening
 
 ---
 
-## E2E permanente baseado em `two-vm-install.md`
+## E2E permanente baseado em `ORI-GUIDE-0001-v1.0-AP-OPS.md`
 
-O fluxo documentado em `docs/two-vm-install.md` vira **teste E2E automatizado obrigatório** a partir de M3:
+O fluxo documentado em `docs/ORI-GUIDE-0001-v1.0-AP-OPS.md` vira **teste E2E automatizado obrigatório** a partir de M3:
 
 ```
 criar projeto
@@ -1316,7 +1329,7 @@ UI converte timezone
 
 ## M9.26 — Subject catalog formal
 
-`docs/nats-subjects.md` ou código/proto gerado:
+`docs/refs/ORI-REF-0001-v1.0-AP-API.md` ou código/proto gerado:
 
 ```
 orion.<kind>.<domain>.<resource>.<action>.v1
@@ -1810,14 +1823,14 @@ Mantido desde o dia 1:
 
 ```
 docs/
-├── architecture-roadmap.md       (este documento)
+├── plans/ORI-PLAN-0003-v1.0-EL-ARQ.md  (este documento)
 ├── service-architecture.md       Orion Service Contract
 ├── agent-architecture.md         padrão de agent
 ├── messaging-contract.md         NATS subjects, outbox/inbox, idempotência
 ├── consistency-model.md          desired/observed, generation, fencing
 ├── api-guidelines.md             REST externo + versionamento
 ├── driver-development-guide.md   como criar driver de volume/rede
-├── nats-subjects.md              catálogo de subjects
+├── refs/ORI-REF-0001-v1.0-AP-API.md  catálogo de subjects
 ├── error-codes.md                catálogo de códigos ORION_*
 └── chaos-testing.md              cenários de falha
 ```

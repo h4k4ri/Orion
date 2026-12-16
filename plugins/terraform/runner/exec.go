@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// Environment and default settings of the exec runner.
 const (
 	// BinaryEnv points at an explicit Terraform/OpenTofu binary.
 	BinaryEnv = "ORION_TERRAFORM_BIN"
@@ -120,8 +119,6 @@ func (r *ExecRunner) PlanDiff(ctx context.Context, workspace string, desired []b
 	}
 	defer cleanup()
 
-	// The desired specification is fed on stdin: the command compares it
-	// with the state saved for the workspace and prints the difference.
 	stdout, err := r.run(ctx, workspace, dir, bytes.NewReader(desired), "plan", "-input=false", "-no-color")
 	if err != nil {
 		return "", err

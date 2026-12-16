@@ -7,8 +7,6 @@ import (
 	"github.com/horizon/orion/sdk/go/plugin"
 )
 
-// TestDuplicateRegistrationRejected proves that registering the same contract
-// reference twice fails instead of silently overwriting the first handler.
 func TestDuplicateRegistrationRejected(t *testing.T) {
 	p := plugin.New(plugin.Config{ID: "dup", Name: "Dup", Version: "1.0.0", Vendor: "Orion"})
 
@@ -46,8 +44,6 @@ func TestDuplicateRegistrationRejected(t *testing.T) {
 	}
 }
 
-// TestMultipleContractVersionsCoexist proves that a plugin can register two
-// versions of the same kind without overwriting either handler.
 func TestMultipleContractVersionsCoexist(t *testing.T) {
 	p := plugin.New(plugin.Config{ID: "versions", Name: "Versions", Version: "1.0.0", Vendor: "Orion"})
 
@@ -82,8 +78,6 @@ func TestMultipleContractVersionsCoexist(t *testing.T) {
 	}
 }
 
-// TestBothRelationshipRolesCoexist proves that a plugin can implement both
-// sides of the same relationship kind.
 func TestBothRelationshipRolesCoexist(t *testing.T) {
 	p := plugin.New(plugin.Config{ID: "roles", Name: "Roles", Version: "1.0.0", Vendor: "Orion"})
 
@@ -112,8 +106,6 @@ func TestBothRelationshipRolesCoexist(t *testing.T) {
 	}
 }
 
-// TestRelationshipManifestUsesRegisteredVersion proves that the manifest no
-// longer hardcodes relationship version v1.
 func TestRelationshipManifestUsesRegisteredVersion(t *testing.T) {
 	p := plugin.New(plugin.Config{ID: "relver", Name: "RelVer", Version: "1.0.0", Vendor: "Orion"})
 
@@ -135,8 +127,6 @@ func TestRelationshipManifestUsesRegisteredVersion(t *testing.T) {
 	}
 }
 
-// TestManifestDeclaresDependencies proves that the expanded manifest exposes
-// provides, requires, permissions, subscriptions and publishes.
 func TestManifestDeclaresDependencies(t *testing.T) {
 	p := plugin.New(plugin.Config{ID: "deps", Name: "Deps", Version: "1.0.0", Vendor: "Orion"})
 
@@ -221,8 +211,6 @@ func TestManifestDeclaresDependencies(t *testing.T) {
 	}
 }
 
-// TestManifestIsDeterministic proves that repeated manifest generation for the
-// same registrations produces the same ordering.
 func TestManifestIsDeterministic(t *testing.T) {
 	build := func() map[string]interface{} {
 		p := plugin.New(plugin.Config{ID: "det", Name: "Det", Version: "1.0.0", Vendor: "Orion"})

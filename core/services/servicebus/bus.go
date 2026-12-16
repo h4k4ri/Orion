@@ -124,21 +124,19 @@ func (b *Bus) Invoke(ctx context.Context, caller Caller, kind, version, method s
 		return nil, fmt.Errorf("%w: kind and method are required", ErrInvalidContract)
 	}
 
-	// a) discovery
 	providers, err := b.Resolve(ctx, kind, version)
 	if err != nil {
 		return nil, err
 	}
 
-	// b) authorization
 	if err := b.authorize(ctx, caller, providers, kind, version); err != nil {
 		return nil, err
 	}
 
-	// c) unmet dependency: the caller declares a requirement on this kind
-	// that nobody satisfies. Resolve already proved kind@version exists, so
-	// the unmet requirement can only be a different declared version of the
-	// same kind; refuse instead of routing around a broken dependency.
+	// The caller declares a requirement on this kind that nobody satisfies.
+	// Resolve already proved kind@version exists, so the unmet requirement can
+	// only be a different declared version of the same kind; refuse instead of
+	// routing around a broken dependency.
 	if caller.PluginID != "" {
 		for _, key := range b.registry.UnmetDependencies(caller.PluginID) {
 			if requiredKind, _ := splitContractKey(key); requiredKind == kind {
@@ -147,7 +145,7 @@ func (b *Bus) Invoke(ctx context.Context, caller Caller, kind, version, method s
 		}
 	}
 
-	// d) deterministic selection: first sorted provider with a fresh heartbeat
+	// Deterministic selection: first sorted provider with a fresh heartbeat.
 	now := b.now()
 	var target *registry.RegisteredPlugin
 	for _, id := range providers {
@@ -167,7 +165,6 @@ func (b *Bus) Invoke(ctx context.Context, caller Caller, kind, version, method s
 		return nil, fmt.Errorf("%w: implementation %q of %s has no executor client", ErrNoImplementation, target.PluginID, contractLabel(kind, version))
 	}
 
-	// e) forward the call
 	callMetadata := make(map[string]string, len(metadata)+1)
 	for key, value := range metadata {
 		callMetadata[key] = value

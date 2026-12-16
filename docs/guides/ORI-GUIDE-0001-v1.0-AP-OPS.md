@@ -1,3 +1,14 @@
+---
+id: ORI-GUIDE-0001
+evento: GUIDE
+numero: "0001"
+versao: v1.0
+ee: AP
+tc: OPS
+titulo: "Orion em Duas VMs"
+atualizado_em: 2026-12-16
+---
+
 # Orion em Duas VMs
 
 Guia de instalacao manual do Orion em duas VMs:

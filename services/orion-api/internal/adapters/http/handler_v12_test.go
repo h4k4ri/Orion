@@ -1,10 +1,5 @@
 package httpadapter
 
-// handler_v12_test.go exercises the generic v12 API end to end through the
-// real router, with the kernel pointing at the in-memory store (no
-// ORION_DB_DSN) and a fake token validator standing in for the identity
-// service.
-
 import (
 	"bytes"
 	"context"
@@ -40,10 +35,6 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("ORION_API_RATE_LIMIT_BURST", "100000")
 	os.Exit(m.Run())
 }
-
-// ---------------------------------------------------------------------------
-// Fakes
-// ---------------------------------------------------------------------------
 
 type fakeValidator struct{ token authn.Token }
 
@@ -93,7 +84,6 @@ func (f *fakePluginClient) callCount() int {
 	return len(f.calls)
 }
 
-// lastOperation returns the operation of the most recent invoke.
 func (f *fakePluginClient) lastOperation() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -103,7 +93,6 @@ func (f *fakePluginClient) lastOperation() string {
 	return f.calls[len(f.calls)-1].Operation
 }
 
-// lastCall returns a copy of the most recent invoke request.
 func (f *fakePluginClient) lastCall(t *testing.T) *coreplugins.InvokeRequest {
 	t.Helper()
 	f.mu.Lock()
@@ -114,10 +103,6 @@ func (f *fakePluginClient) lastCall(t *testing.T) *coreplugins.InvokeRequest {
 	clone := *f.calls[len(f.calls)-1]
 	return &clone
 }
-
-// ---------------------------------------------------------------------------
-// Harness
-// ---------------------------------------------------------------------------
 
 type testEnv struct {
 	kernel *kernel.Kernel
@@ -154,7 +139,6 @@ func testTokenValue() authn.Token {
 	}
 }
 
-// request performs an authenticated JSON request against the router.
 func (e *testEnv) request(t *testing.T, method, target string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	return e.requestWithHeaders(t, method, target, body, nil)
@@ -238,7 +222,6 @@ func useFakeClient(t *testing.T, env *testEnv, pluginID string, resp *coreplugin
 	return client
 }
 
-// createProvider registers a provider bound to pluginID.
 func createProvider(t *testing.T, env *testEnv, providerID, pluginID string) {
 	t.Helper()
 	rec := env.request(t, http.MethodPost, "/v1/providers", map[string]any{
@@ -318,10 +301,6 @@ func waitForResourceSettled(t *testing.T, env *testEnv, resourceID, want string)
 	t.Fatalf("resource %s never reached state %s", resourceID, want)
 }
 
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
-
 func TestV12RoutesRequireAuthorization(t *testing.T) {
 	env := newTestEnv(t)
 
@@ -342,10 +321,6 @@ func TestV12RoutesRequireAuthorization(t *testing.T) {
 		t.Fatalf("unauthenticated POST /v1/resources: got %d, want 401", rec.Code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Discovery: contracts
-// ---------------------------------------------------------------------------
 
 func TestContractsDiscovery(t *testing.T) {
 	dir := t.TempDir()
@@ -400,10 +375,6 @@ func TestContractsDiscovery(t *testing.T) {
 		t.Fatalf("unknown contract code: got %q", code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Discovery: plugins
-// ---------------------------------------------------------------------------
 
 func TestPluginsRegistrationLifecycle(t *testing.T) {
 	env := newTestEnv(t)
@@ -471,7 +442,6 @@ func TestPluginsRegistrationLifecycle(t *testing.T) {
 		t.Fatalf("GET deleted plugin: got %d, want 404", rec.Code)
 	}
 
-	// Validation errors are 400 with the registry message.
 	rec = env.request(t, http.MethodPost, "/v1/plugins", map[string]any{
 		"name":     "broken",
 		"version":  "1.0.0",
@@ -487,10 +457,6 @@ func TestPluginsRegistrationLifecycle(t *testing.T) {
 		t.Fatalf("invalid plugin code: got %q", code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Discovery: services, capabilities and providers
-// ---------------------------------------------------------------------------
 
 func TestServicesAndCapabilitiesDiscovery(t *testing.T) {
 	env := newTestEnv(t)
@@ -585,7 +551,6 @@ func TestProvidersLifecycle(t *testing.T) {
 		t.Fatalf("provider administrative state: %s", created.Provider.AdministrativeState)
 	}
 
-	// Duplicate provider ids are a conflict.
 	rec = env.request(t, http.MethodPost, "/v1/providers", map[string]any{
 		"providerId": "prov-1",
 		"pluginId":   pluginID,
@@ -593,7 +558,6 @@ func TestProvidersLifecycle(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("duplicate provider: got %d, want 409", rec.Code)
 	}
-	// Missing identifiers are a validation error.
 	rec = env.request(t, http.MethodPost, "/v1/providers", map[string]any{"nodeId": "node-1"})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("provider without ids: got %d, want 400", rec.Code)
@@ -626,10 +590,6 @@ func TestProvidersLifecycle(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Resources and operations
-// ---------------------------------------------------------------------------
-
 func TestResourcesLifecycle(t *testing.T) {
 	env := newTestEnv(t)
 	resourceID, client := setupResourceFixture(t, env, "idem-create-1")
@@ -647,18 +607,21 @@ func TestResourcesLifecycle(t *testing.T) {
 	}
 	var replay struct {
 		Resource struct {
-			ID string `json:"id"`
+			ID          string `json:"id"`
+			OperationID string `json:"operationId"`
 		} `json:"resource"`
 	}
 	decodeBody(t, rec, &replay)
 	if replay.Resource.ID != resourceID {
 		t.Fatalf("idempotent create: got %s, want %s", replay.Resource.ID, resourceID)
 	}
+	if replay.Resource.OperationID == "" {
+		t.Fatal("create response did not expose the provisioning operationId")
+	}
 	if rec.Header().Get("Idempotency-Key") != "idem-create-1" {
 		t.Fatalf("idempotency header not echoed: %q", rec.Header().Get("Idempotency-Key"))
 	}
 
-	// List by kind and by project.
 	rec = env.request(t, http.MethodGet, "/v1/resources?kind=orion.io/test.widget", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/resources: got %d", rec.Code)
@@ -678,7 +641,6 @@ func TestResourcesLifecycle(t *testing.T) {
 		t.Fatalf("project-filtered list: got %d entries", len(list.Resources))
 	}
 
-	// Detail.
 	rec = env.request(t, http.MethodGet, "/v1/resources/"+resourceID, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/resources/{id}: got %d", rec.Code)
@@ -704,7 +666,6 @@ func TestResourcesLifecycle(t *testing.T) {
 		t.Fatalf("GET unknown resource: got %d, want 404", rec.Code)
 	}
 
-	// Patch (state is AVAILABLE once the create settles).
 	rec = env.request(t, http.MethodPatch, "/v1/resources/"+resourceID, map[string]any{
 		"spec": map[string]any{"size": 2},
 	})
@@ -718,7 +679,6 @@ func TestResourcesLifecycle(t *testing.T) {
 		t.Fatalf("patch did not bump the generation: %+v", detail.Resource)
 	}
 
-	// Generic action: 202 started, dispatched to the plugin client.
 	before := client.callCount()
 	rec = env.request(t, http.MethodPost, "/v1/resources/"+resourceID+"/actions/resize", map[string]any{
 		"spec": map[string]any{"size": 3},
@@ -741,7 +701,6 @@ func TestResourcesLifecycle(t *testing.T) {
 		t.Fatalf("plugin received operation %q, want resize", op)
 	}
 
-	// Delete: 202, then a second delete is a conflict.
 	rec = env.request(t, http.MethodDelete, "/v1/resources/"+resourceID, nil)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("DELETE /v1/resources/{id}: got %d (%s)", rec.Code, rec.Body.String())
@@ -783,7 +742,30 @@ func TestOperationsLookupAndCancel(t *testing.T) {
 		t.Fatalf("operation state: got %s, want SUCCEEDED", detail.Operation.State)
 	}
 
-	// Unknown operations answer 404 on both lookup and cancel.
+	// Operations are also discoverable by resource, newest first.
+	rec = env.request(t, http.MethodGet, "/v1/operations?resourceId="+resourceID, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/operations?resourceId: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var list struct {
+		Operations []domain.Operation `json:"operations"`
+	}
+	decodeBody(t, rec, &list)
+	if len(list.Operations) != 1 || list.Operations[0].OperationID != operation.OperationID {
+		t.Fatalf("operation list: got %+v, want [%s]", list.Operations, operation.OperationID)
+	}
+	rec = env.request(t, http.MethodGet, "/v1/operations", nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET /v1/operations without resourceId: got %d, want 400", rec.Code)
+	}
+	if code := errorCode(t, rec); code != "invalid_request" {
+		t.Fatalf("missing resourceId code: got %q", code)
+	}
+	rec = env.request(t, http.MethodGet, "/v1/operations?resourceId=does-not-exist", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /v1/operations for unknown resource: got %d, want 404", rec.Code)
+	}
+
 	rec = env.request(t, http.MethodGet, "/v1/operations/unknown-op", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("GET unknown operation: got %d, want 404", rec.Code)
@@ -793,7 +775,6 @@ func TestOperationsLookupAndCancel(t *testing.T) {
 		t.Fatalf("cancel unknown operation: got %d, want 404", rec.Code)
 	}
 
-	// A finished operation cannot be cancelled.
 	rec = env.request(t, http.MethodPost, "/v1/operations/"+operation.OperationID+"/cancel", nil)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("cancel finished operation: got %d, want 409 (%s)", rec.Code, rec.Body.String())
@@ -802,10 +783,6 @@ func TestOperationsLookupAndCancel(t *testing.T) {
 		t.Fatalf("cancel finished operation code: got %q", code)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Services and workflows
-// ---------------------------------------------------------------------------
 
 func TestServiceInvocation(t *testing.T) {
 	env := newTestEnv(t)
@@ -855,7 +832,6 @@ func TestServiceInvocation(t *testing.T) {
 		t.Fatalf("core caller must be empty, got %q", call.Metadata["orion-caller-plugin"])
 	}
 
-	// No implementation for the contract: 404.
 	rec = env.request(t, http.MethodPost, "/v1/services/orion.io/absent/v1/invoke/ping", map[string]any{
 		"input": map[string]any{},
 	})
@@ -910,7 +886,6 @@ func TestWorkflowExecutions(t *testing.T) {
 		t.Fatalf("plugin calls: got %d, want 1", client.callCount())
 	}
 
-	// The stored record is readable...
 	rec = env.request(t, http.MethodGet, "/v1/executions/"+started.ExecutionID, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET execution: got %d (%s)", rec.Code, rec.Body.String())
@@ -934,7 +909,6 @@ func TestWorkflowExecutions(t *testing.T) {
 		t.Fatalf("cancel execution code: got %q, want COMPLETED", code)
 	}
 
-	// ...and unknown executions are 404.
 	rec = env.request(t, http.MethodGet, "/v1/executions/exec-deadbeef", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("GET unknown execution: got %d, want 404", rec.Code)
@@ -944,14 +918,12 @@ func TestWorkflowExecutions(t *testing.T) {
 		t.Fatalf("cancel unknown execution: got %d, want 404", rec.Code)
 	}
 
-	// A workflow nobody implements answers 404 without creating a record.
 	rec = env.request(t, http.MethodPost, "/v1/workflows/orion.io/absent/v1/executions", map[string]any{
 		"operation": "run",
 	})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("execute absent workflow: got %d, want 404 (%s)", rec.Code, rec.Body.String())
 	}
-	// A missing operation is a validation error.
 	rec = env.request(t, http.MethodPost, "/v1/workflows/orion.io/test.flow/v1/executions", map[string]any{
 		"input": map[string]any{},
 	})

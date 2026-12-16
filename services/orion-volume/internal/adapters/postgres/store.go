@@ -189,8 +189,6 @@ func (s *Store) DeleteSnapshot(ctx context.Context, id string) error {
 	return err
 }
 
-// ── helpers ───────────────────────────────────────────────────────────────────
-
 type scanner interface {
 	Scan(dest ...any) error
 }

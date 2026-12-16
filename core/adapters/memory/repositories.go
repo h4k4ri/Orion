@@ -9,10 +9,6 @@ import (
 	"github.com/horizon/orion/core/domain"
 )
 
-// ---------------------------------------------------------------------------
-// ResourceRepository
-// ---------------------------------------------------------------------------
-
 // ResourceRepository is an in-memory ports.ResourceRepository.
 type ResourceRepository struct {
 	mu    sync.RWMutex
@@ -114,10 +110,6 @@ func (r *ResourceRepository) ListAll(_ context.Context) ([]*domain.Resource, err
 	return out, nil
 }
 
-// ---------------------------------------------------------------------------
-// OperationRepository
-// ---------------------------------------------------------------------------
-
 // OperationRepository is an in-memory ports.OperationRepository.
 type OperationRepository struct {
 	mu    sync.RWMutex
@@ -198,10 +190,6 @@ func (o *OperationRepository) GetByIdempotencyKey(_ context.Context, key string)
 	sort.Slice(matches, func(i, j int) bool { return matches[i].OperationID < matches[j].OperationID })
 	return cloneOperation(matches[0]), nil
 }
-
-// ---------------------------------------------------------------------------
-// ProviderRepository
-// ---------------------------------------------------------------------------
 
 // ProviderRepository is an in-memory ports.ProviderRepository.
 type ProviderRepository struct {
@@ -290,10 +278,6 @@ func (p *ProviderRepository) ListByPlugin(_ context.Context, pluginID string) ([
 	return out, nil
 }
 
-// ---------------------------------------------------------------------------
-// RelationshipRepository
-// ---------------------------------------------------------------------------
-
 // RelationshipRepository is an in-memory ports.RelationshipRepository.
 type RelationshipRepository struct {
 	mu    sync.RWMutex
@@ -368,10 +352,6 @@ func (r *RelationshipRepository) List(_ context.Context, tenantID, projectID str
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }
-
-// ---------------------------------------------------------------------------
-// SagaExecutionRepository
-// ---------------------------------------------------------------------------
 
 // SagaExecutionRepository is an in-memory ports.SagaExecutionRepository.
 type SagaExecutionRepository struct {

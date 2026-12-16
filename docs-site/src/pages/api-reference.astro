@@ -1,0 +1,25 @@
+---
+import { ScalarComponent } from '@scalar/astro';
+
+const scalarCdn = 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.2';
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orion API Reference</title>
+  </head>
+  <body style="margin: 0">
+    <ScalarComponent
+      renderMode="client"
+      configuration={{
+        url: '/openapi.yaml',
+        pageTitle: 'Orion API Reference',
+        theme: 'default',
+        cdn: scalarCdn,
+      }}
+    />
+  </body>
+</html>

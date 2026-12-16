@@ -104,8 +104,6 @@ func IsAlreadyExists(err error) bool { return HasCode(err, "already_exists") }
 // the invoked service is not satisfied.
 func IsUnmetDependency(err error) bool { return HasCode(err, "unmet_dependency") }
 
-// newAPIError builds an APIError from a non-2xx response body, falling back
-// to the raw body when the envelope is missing or malformed.
 func newAPIError(status int, body []byte) *APIError {
 	var envelope struct {
 		Error struct {

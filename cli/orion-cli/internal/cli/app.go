@@ -30,7 +30,6 @@ func NewClientFromEnv() *Client {
 		Token:               envOrDefault("ORION_TOKEN", ""),
 	}
 
-	// If we have saved credentials, prefer them over environment token
 	if creds, err := loadCredentials(); err == nil {
 		if creds.Token != "" {
 			cfg.Token = creds.Token
@@ -68,7 +67,6 @@ type authLoginCmd struct {
 }
 
 func (c *authLoginCmd) Run(client *Client) error {
-	// prompt for username
 	username := c.Username
 	fmt.Printf("Username [%s]: ", username)
 	var input string
@@ -107,7 +105,6 @@ func (c *authLoginCmd) Run(client *Client) error {
 	}
 	chosen := projects[sel-1]
 
-	// Issue token scoped to chosen project
 	token, err := client.IssueToken(ctx, AuthenticateRequest{
 		Username: username,
 		Password: password,
@@ -117,7 +114,6 @@ func (c *authLoginCmd) Run(client *Client) error {
 		return err
 	}
 
-	// Save credentials
 	if err := saveCredentials(savedCredentials{Token: token.Value, ProjectID: chosen.ID}); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: failed to save credentials: %v\n", err)
 	} else {
@@ -128,19 +124,16 @@ func (c *authLoginCmd) Run(client *Client) error {
 	return nil
 }
 
-// outputFlags is embedded in commands that support --output and --field.
 type outputFlags struct {
 	Output string `short:"o" default:"human" enum:"human,json" help:"Output format (human|json)."`
 	Field  string `help:"Field path to extract and print."`
 }
 
-// listOutputFlags is embedded in list commands that also support --wide.
 type listOutputFlags struct {
 	outputFlags
 	Wide bool `short:"w" help:"Show more columns."`
 }
 
-// tokenFlag is embedded in commands that require a bearer token.
 type tokenFlag struct {
 	Token string `env:"ORION_TOKEN" help:"Bearer token."`
 }
@@ -151,8 +144,6 @@ func (t *tokenFlag) requireToken() error {
 	}
 	return nil
 }
-
-// ── token ──────────────────────────────────────────────────────────────────
 
 type tokenGroup struct {
 	Issue    tokenIssueCmd    `cmd:"" help:"Issue a new token."`
@@ -210,8 +201,6 @@ func (c *tokenValidateCmd) Run(client *Client) error {
 	return renderSingle(c.Output, c.Field, "token", token, func() { printTokenHuman(token) })
 }
 
-// ── health ─────────────────────────────────────────────────────────────────
-
 type healthGroup struct {
 	Check healthCheckCmd `cmd:"" help:"Check health of all services."`
 }
@@ -231,8 +220,6 @@ func (c *healthCheckCmd) Run(client *Client) error {
 	printHealthTable(results)
 	return nil
 }
-
-// ── image ──────────────────────────────────────────────────────────────────
 
 type imageGroup struct {
 	List imageListCmd `cmd:"" help:"List images."`
@@ -276,8 +263,6 @@ func (c *imageGetCmd) Run(client *Client) error {
 	}
 	return renderSingle(c.Output, c.Field, "image", item, func() { printImageHuman(item) })
 }
-
-// ── host ───────────────────────────────────────────────────────────────────
 
 type hostGroup struct {
 	List    hostListCmd    `cmd:"" help:"List hosts."`
@@ -390,8 +375,6 @@ func (c *hostUndrainCmd) Run(client *Client) error {
 	return renderSingle(c.Output, c.Field, "host", item, func() { printHostHuman(item) })
 }
 
-// ── network ────────────────────────────────────────────────────────────────
-
 type networkGroup struct {
 	List   networkListCmd   `cmd:"" help:"List networks."`
 	Get    networkGetCmd    `cmd:"" help:"Get a network."`
@@ -463,8 +446,6 @@ func (c *networkCreateCmd) Run(client *Client) error {
 	}
 	return renderSingle(c.Output, c.Field, "network", item, func() { printNetworkHuman(item) })
 }
-
-// ── subnet ─────────────────────────────────────────────────────────────────
 
 type subnetGroup struct {
 	List   subnetListCmd   `cmd:"" help:"List subnets."`
@@ -538,8 +519,6 @@ func (c *subnetCreateCmd) Run(client *Client) error {
 	return renderSingle(c.Output, c.Field, "subnet", item, func() { printSubnetHuman(item) })
 }
 
-// ── port ───────────────────────────────────────────────────────────────────
-
 type portGroup struct {
 	List   portListCmd   `cmd:"" help:"List ports."`
 	Get    portGetCmd    `cmd:"" help:"Get a port."`
@@ -609,8 +588,6 @@ func (c *portCreateCmd) Run(client *Client) error {
 	}
 	return renderSingle(c.Output, c.Field, "port", item, func() { printPortHuman(item) })
 }
-
-// ── server ─────────────────────────────────────────────────────────────────
 
 type serverGroup struct {
 	List         serverListCmd         `cmd:"" help:"List servers."`
@@ -792,8 +769,6 @@ func (c *serverDetachVolumeCmd) Run(client *Client) error {
 	return nil
 }
 
-// ── volume ─────────────────────────────────────────────────────────────────
-
 type volumeGroup struct {
 	List   volumeListCmd   `cmd:"" help:"List volumes."`
 	Get    volumeGetCmd    `cmd:"" help:"Get a volume."`
@@ -890,8 +865,6 @@ func (c *volumeDeleteCmd) Run(client *Client) error {
 	return client.DeleteVolume(ctx, c.ID)
 }
 
-// ── task ───────────────────────────────────────────────────────────────────
-
 type taskGroup struct {
 	Get taskGetCmd `cmd:"" help:"Get a task."`
 }
@@ -916,8 +889,6 @@ func (c *taskGetCmd) Run(client *Client) error {
 	}
 	return renderSingle(c.Output, c.Field, "task", item, func() { printTaskHuman(item) })
 }
-
-// ── helpers ────────────────────────────────────────────────────────────────
 
 func envOrDefault(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
